@@ -3,6 +3,12 @@ name = "lgbm-python"
 version = "0.0.10"
 edition.workspace = true
 rust-version.workspace = true
+description = "Python bindings for LightGBM-rs"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [features]
 # GPU backends are opt-in and FORWARD to the `lgbm` crate's compile-time backend

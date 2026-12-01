@@ -3,6 +3,12 @@ name = "lgbm-dataset"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
+description = "LightGBM-rs feature binning and binned dataset storage"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 # `src/bin/` is the Cargo binary-target dir by convention; here it is the bin-
 # STORAGE module (`bin/mod.rs` etc.), not executables. Disable binary auto-
 # discovery so Cargo does not try to compile the module files as `main`-bearing

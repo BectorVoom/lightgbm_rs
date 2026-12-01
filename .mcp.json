@@ -11,7 +11,7 @@
         "--context",
         "ide-assistant",
         "--project",
-        "/home/user/Documents/workspace/lightgbm_rs"
+        "."
       ],
       "env": {}
     }

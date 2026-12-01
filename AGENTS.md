@@ -3,8 +3,8 @@
 ~/.kaggle/access_token
 
 ## docs
-- gpu kernel:/home/user/Documents/workspace/lightgbm_rs/docs/cuda-kernel-design.md
-- lightgbm docs:/home/user/Documents/workspace/lightgbm_rs/docs/LIGHTGBM-CPP-DESIGN.md
+- gpu kernel:docs/cuda-kernel-design.md
+- lightgbm docs:docs/LIGHTGBM-CPP-DESIGN.md
 
 
 ## rule

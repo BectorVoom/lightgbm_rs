@@ -432,12 +432,12 @@ distributed/MPI/socket networking, fully GPU-resident grow loop, C++ OpenCL
 ## 9. Sources
 
 - Project documents (local files, no PageIndex — library empty):
-  - `/home/user/Documents/workspace/lightgbm_rs/.planning/PROJECT.md`
-  - `/home/user/Documents/workspace/lightgbm_rs/.planning/STATE.md`
-  - `/home/user/Documents/workspace/lightgbm_rs/.planning/codebase/{ARCHITECTURE,STACK,STRUCTURE,CONCERNS}.md`
-  - `/home/user/Documents/workspace/lightgbm_rs/cubecl_kernel_gaps.md`
-  - `/home/user/Documents/workspace/lightgbm_rs/docs/LIGHTGBM-CPP-DESIGN.md` (headings surveyed; §"linear_tree_learner", §"cost_effective_gradient_boosting", §"gradient_discretizer", §"monotone_constraints", §"parallel (distributed) learners", §gbdt_model_text/ModelToIfElse read in full)
-  - `/home/user/Documents/workspace/lightgbm_rs/CLAUDE.md`, `/home/user/Documents/workspace/lightgbm_rs/AGENTS.md`
+  - `.planning/PROJECT.md`
+  - `.planning/STATE.md`
+  - `.planning/codebase/{ARCHITECTURE,STACK,STRUCTURE,CONCERNS}.md`
+  - `cubecl_kernel_gaps.md`
+  - `docs/LIGHTGBM-CPP-DESIGN.md` (headings surveyed; §"linear_tree_learner", §"cost_effective_gradient_boosting", §"gradient_discretizer", §"monotone_constraints", §"parallel (distributed) learners", §gbdt_model_text/ModelToIfElse read in full)
+  - `CLAUDE.md`, `AGENTS.md`
 - CodeGraph queries: `mcp__codegraph__codegraph_explore("SerialTreeLearner
   train linear_tree fit_linear_leaves Gbdt train_one_iter")` — confirmed
   `fit_linear_leaves` has exactly 1 caller (its own golden test), and

@@ -34,3 +34,8 @@ crates/lgbm-python/python/lightgbm_rs/_core*.so
 /kaggle_push*/
 /kaggle_run*/
 vendor/*/target/
+
+# Credentials — never commit
+.kaggle/
+access_token
+kaggle.json

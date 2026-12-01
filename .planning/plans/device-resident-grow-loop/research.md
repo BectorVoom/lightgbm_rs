@@ -258,7 +258,7 @@ exact tool that produced the percentages. It trains `N_TREES` warm reps through
 the resident path and dumps the per-tree-averaged `GrowPhaseNs` ledger with each
 bucket's `%` of wall. `[VERIFIED: LOCAL rocm_drain_profile.rs:1-172]`
 ```
-export ROCM_PATH=/home/user/rocm/opt/rocm-7.1.1 HIP_PATH=$ROCM_PATH ROCM_HOME=$ROCM_PATH
+export ROCM_PATH=$HOME/rocm/opt/rocm-7.1.1 HIP_PATH=$ROCM_PATH ROCM_HOME=$ROCM_PATH
 export LD_LIBRARY_PATH=$ROCM_PATH/lib:$LD_LIBRARY_PATH PATH=$ROCM_PATH/bin:$PATH
 LGBM_CUDA_ON_DEVICE=1 LGBM_PHASE_PROF=1 LGBM_GROW_DRAIN=1 \
   cargo run --release -p lgbm-treelearner --features rocm --example rocm_drain_profile
@@ -389,7 +389,7 @@ P100 (spike101)"). Perf verdicts that flip a P100-relevant default require a
 ### 6.2 How to run
 ```bash
 # real-hardware (functional + numerics), gfx1152:
-export ROCM_PATH=/home/user/rocm/opt/rocm-7.1.1 HIP_PATH=$ROCM_PATH ROCM_HOME=$ROCM_PATH
+export ROCM_PATH=$HOME/rocm/opt/rocm-7.1.1 HIP_PATH=$ROCM_PATH ROCM_HOME=$ROCM_PATH
 export LD_LIBRARY_PATH=$ROCM_PATH/lib:$LD_LIBRARY_PATH PATH=$ROCM_PATH/bin:$PATH
 cargo test -p lgbm-compute   --features rocm
 cargo test -p oracle-harness --features rocm

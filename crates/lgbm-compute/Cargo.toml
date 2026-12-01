@@ -3,6 +3,12 @@ name = "lgbm-compute"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
+description = "LightGBM-rs CubeCL compute kernels (histograms, split finding)"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 cubecl = { workspace = true, features = ["cpu"] }

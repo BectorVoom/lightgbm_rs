@@ -3,6 +3,13 @@ name = "oracle-harness"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
+description = "Parity test harness against C++ LightGBM outputs"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+publish = false
 
 [dependencies]
 anyhow.workspace = true

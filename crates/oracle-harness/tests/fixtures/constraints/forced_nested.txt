@@ -92,7 +92,7 @@ parameters:
 [monotone_constraints_method: basic]
 [monotone_penalty: 0]
 [feature_contri: ]
-[forcedsplits_filename: /home/user/Documents/workspace/lightgbm_rs/crates/oracle-harness/tests/fixtures/constraints/forced_nested.forced.json]
+[forcedsplits_filename: crates/oracle-harness/tests/fixtures/constraints/forced_nested.forced.json]
 [refit_decay_rate: 0.9]
 [cegb_tradeoff: 1]
 [cegb_penalty_split: 0]

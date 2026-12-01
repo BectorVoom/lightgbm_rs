@@ -3,6 +3,12 @@ name = "lgbm"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
+description = "Pure-Rust LightGBM: high-level Dataset/Booster API"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 lgbm-core = { path = "../lgbm-core" }

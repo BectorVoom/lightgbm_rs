@@ -18,6 +18,12 @@ members = [
 [workspace.package]
 edition = "2024"
 rust-version = "1.95"
+license = "MIT"
+repository = "https://github.com/BectorVoom/lightgbm_rs"
+homepage = "https://github.com/BectorVoom/lightgbm_rs"
+readme = "README.md"
+keywords = ["lightgbm", "gradient-boosting", "gbdt", "machine-learning", "gpu"]
+categories = ["science", "algorithms"]
 
 [workspace.dependencies]
 thiserror = "2.0.18"

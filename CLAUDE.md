@@ -266,7 +266,8 @@ A pure-Rust rewrite of Microsoft's LightGBM gradient-boosting library, built as 
 - `OMP_INIT_EX()/OMP_LOOP_EX_BEGIN()/OMP_THROW_EX()` propagate exceptions out of OpenMP parallel regions.
 
 ## kaggle notebook
-mkdir -p ~/.kaggle && echo KGAT_2966b842a0ca6e3c1029fbfea8657f97 > ~/.kaggle/access_token && chmod 600 ~/.kaggle/access_token
+The Kaggle CLI reads its API token from `~/.kaggle/access_token` (chmod 600).
+Never commit the token; provision it locally or via the environment's secrets.
 
 
 @AGENTS.md

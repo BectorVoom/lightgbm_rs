@@ -45,7 +45,7 @@ Where $P_{\max} = 16$ is the maximum partition limit to avoid atomic contention 
 
 ## 3. Heuristic Implementation Details
 
-The implementation resides in [histogram.rs](file:///home/user/Documents/workspace/lightgbm_rs/crates/lgbm-compute/src/kernels/histogram.rs) and consists of the following components:
+The implementation resides in [histogram.rs](../crates/lgbm-compute/src/kernels/histogram.rs) and consists of the following components:
 
 ### A. Gating by Leaf Size
 Dividing rows and performing atomic merges introduces overhead. Thus, partitioning is only enabled if a leaf has a sufficient number of rows:

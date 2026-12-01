@@ -3,6 +3,12 @@ name = "lgbm-core"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
+description = "LightGBM-rs core: config, parameter aliases, shared types and errors"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 thiserror.workspace = true

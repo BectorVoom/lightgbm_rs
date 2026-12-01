@@ -39,7 +39,7 @@ during planning.**
 - **P-1 ROCm env.** Every real-device task below needs the local ROCm
   environment set up per `[[local-rocm-gpu]]`:
   ```bash
-  export ROCM_PATH=/home/user/rocm/opt/rocm-7.1.1 HIP_PATH=$ROCM_PATH ROCM_HOME=$ROCM_PATH
+  export ROCM_PATH=$HOME/rocm/opt/rocm-7.1.1 HIP_PATH=$ROCM_PATH ROCM_HOME=$ROCM_PATH
   export LD_LIBRARY_PATH=$ROCM_PATH/lib:$LD_LIBRARY_PATH PATH=$ROCM_PATH/bin:$PATH
   ```
 - **P-2 Git hygiene (locked decision #2).** T-00 (Wave 0) MUST land before any
