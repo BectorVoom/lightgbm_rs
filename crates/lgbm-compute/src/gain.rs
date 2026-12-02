@@ -67,7 +67,7 @@ pub mod fused_mul_add {
     use super::*;
 
     pub fn expand(
-        scope: &mut Scope,
+        scope: &Scope,
         a: NativeExpand<f64>,
         b: NativeExpand<f64>,
         c: NativeExpand<f64>,
@@ -86,7 +86,7 @@ pub mod fused_mul_add_f32 {
     use super::*;
 
     pub fn expand(
-        scope: &mut Scope,
+        scope: &Scope,
         a: NativeExpand<f32>,
         b: NativeExpand<f32>,
         c: NativeExpand<f32>,
@@ -110,8 +110,8 @@ pub fn threshold_l1(s: f64, l1: f64) -> f64 {
     // Sign(s) = (s > 0) - (s < 0), as f64. Expressed with branchless `select`
     // because the `if cond { 1.0 } else { 0.0 }` form mis-lowers to a constant on
     // cubecl-cpu (0.10.0) — it returned 0 for s<0, zeroing every L1 gain.
-    let pos = select(s > 0.0, 1.0, 0.0);
-    let neg = select(s < 0.0, 1.0, 0.0);
+    let pos = select(s > 0.0f64, 1.0f64, 0.0f64);
+    let neg = select(s < 0.0f64, 1.0f64, 0.0f64);
     (pos - neg) * reg_s
 }
 
@@ -403,8 +403,8 @@ pub fn calculate_splitted_leaf_output_clamped(
     // Common::Sign(ret) * max_delta_step, branch-free (mirrors threshold_l1's
     // select-based Sign encoding — `if cond {1.0} else {0.0}` mis-lowers on
     // cubecl-cpu, WR-05-adjacent).
-    let pos = select(ret > 0.0, 1.0, 0.0);
-    let neg = select(ret < 0.0, 1.0, 0.0);
+    let pos = select(ret > 0.0f64, 1.0f64, 0.0f64);
+    let neg = select(ret < 0.0f64, 1.0f64, 0.0f64);
     let clamped = (pos - neg) * max_delta_step;
     select(over, clamped, ret)
 }
@@ -512,8 +512,8 @@ pub fn calculate_splitted_leaf_output_full(
     // cubecl-cpu). The guard can only fire for `|base| > max_delta_step > 0`, so
     // `base` is never 0 there and the sign is never the degenerate 0.
     let clamp = max_delta_step > 0.0 && f64::abs(base) > max_delta_step;
-    let pos = select(base > 0.0, 1.0, 0.0);
-    let neg = select(base < 0.0, 1.0, 0.0);
+    let pos = select(base > 0.0f64, 1.0f64, 0.0f64);
+    let neg = select(base < 0.0f64, 1.0f64, 0.0f64);
     let clamped = select(clamp, (pos - neg) * max_delta_step, base);
 
     // USE_SMOOTHING: verbatim precedence — `ret * nps / (nps + 1)`, NOT

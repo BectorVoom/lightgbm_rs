@@ -23,17 +23,18 @@
 //! point is the Kaggle number).
 
 use cubecl::prelude::*;
+use lgbm_compute::compat::ComputeClient;
 use std::time::Instant;
 
 #[cube(launch)]
-fn tiny_kernel(input: &Array<f32>, output: &mut Array<f32>, n: u32) {
+fn tiny_kernel(input: &[f32], output: &mut [f32], n: u32) {
     let i = ABSOLUTE_POS;
     if i < n as usize {
         output[i] = input[i] + 1.0;
     }
 }
 
-fn bench<R: cubecl::Runtime>(client: &ComputeClient<R>, backend: &str) {
+fn bench<R: lgbm_compute::compat::Runtime>(client: &ComputeClient<R>, backend: &str) {
     const N: usize = 256; // small = launch/sync-latency bound, like a per-leaf scan
     const ITERS: usize = 4000; // ~ the per-grow readback count (roughly 6-9k)
     let bd = 256u32;
@@ -44,12 +45,12 @@ fn bench<R: cubecl::Runtime>(client: &ComputeClient<R>, backend: &str) {
     let h0 = client.create_from_slice(f32::as_bytes(&init));
     let hw = client.empty(N * 4);
     unsafe {
-        tiny_kernel::launch::<R>(
+        tiny_kernel::launch(
             client,
             CubeCount::Static(cubes, 1, 1),
             CubeDim::new_1d(bd),
-            ArrayArg::from_raw_parts(h0.clone(), N),
-            ArrayArg::from_raw_parts(hw.clone(), N),
+            BufferArg::from_raw_parts(h0.clone(), N),
+            BufferArg::from_raw_parts(hw.clone(), N),
             N as u32,
         );
     }
@@ -61,12 +62,12 @@ fn bench<R: cubecl::Runtime>(client: &ComputeClient<R>, backend: &str) {
     for _ in 0..ITERS {
         let h_out = client.empty(N * 4);
         unsafe {
-            tiny_kernel::launch::<R>(
+            tiny_kernel::launch(
                 client,
                 CubeCount::Static(cubes, 1, 1),
                 CubeDim::new_1d(bd),
-                ArrayArg::from_raw_parts(h.clone(), N),
-                ArrayArg::from_raw_parts(h_out.clone(), N),
+                BufferArg::from_raw_parts(h.clone(), N),
+                BufferArg::from_raw_parts(h_out.clone(), N),
                 N as u32,
             );
         }
@@ -81,12 +82,12 @@ fn bench<R: cubecl::Runtime>(client: &ComputeClient<R>, backend: &str) {
     for _ in 0..ITERS {
         let h_out = client.empty(N * 4);
         unsafe {
-            tiny_kernel::launch::<R>(
+            tiny_kernel::launch(
                 client,
                 CubeCount::Static(cubes, 1, 1),
                 CubeDim::new_1d(bd),
-                ArrayArg::from_raw_parts(h.clone(), N),
-                ArrayArg::from_raw_parts(h_out.clone(), N),
+                BufferArg::from_raw_parts(h.clone(), N),
+                BufferArg::from_raw_parts(h_out.clone(), N),
                 N as u32,
             );
         }
@@ -111,19 +112,19 @@ fn bench<R: cubecl::Runtime>(client: &ComputeClient<R>, backend: &str) {
 fn main() {
     #[cfg(feature = "cuda")]
     {
-        let client = cubecl::cuda::CudaRuntime::client(&cubecl::cuda::CudaDevice::new(0));
+        let client = lgbm_compute::compat::ComputeClient::<cubecl::cuda::CudaRuntime>::load(&cubecl::cuda::CudaDevice::new(0));
         bench(&client, "cuda(real NVIDIA)");
         return;
     }
     #[cfg(all(feature = "rocm", not(feature = "cuda")))]
     {
-        let client = cubecl::hip::HipRuntime::client(&cubecl::hip::AmdDevice::new(0));
+        let client = lgbm_compute::compat::ComputeClient::<cubecl::hip::HipRuntime>::load(&cubecl::hip::AmdDevice::new(0));
         bench(&client, "hip(APU — NOT meaningful, needs real GPU)");
         return;
     }
     #[cfg(not(any(feature = "cuda", feature = "rocm")))]
     {
-        let client = cubecl::cpu::CpuRuntime::client(&cubecl::cpu::CpuDevice);
+        let client = lgbm_compute::compat::ComputeClient::<cubecl::cpu::CpuRuntime>::load(&cubecl::cpu::CpuDevice);
         bench(&client, "cpu(fallback — ratio NOT meaningful, run on Kaggle cuda)");
     }
 }

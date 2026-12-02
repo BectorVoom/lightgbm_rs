@@ -37,6 +37,7 @@
 //! — **no f64 per-row hot loop** (D-14). Anchored to the cubecl-cpu f64 fold, never
 //! GPU-vs-GPU (D-12 / def-f8u-01).
 
+use crate::compat::ComputeClient;
 use core::marker::PhantomData;
 
 use cubecl::prelude::*;
@@ -100,24 +101,24 @@ pub fn get_missing_type(decision_type: i8) -> i8 {
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 fn init_tree_kernel(
-    leaf_value: &mut Array<f64>,
-    leaf_weight: &mut Array<f64>,
-    leaf_count: &mut Array<i32>,
-    leaf_parent: &mut Array<i32>,
-    leaf_depth: &mut Array<i32>,
-    left_child: &mut Array<i32>,
-    right_child: &mut Array<i32>,
-    split_feature_inner: &mut Array<i32>,
-    split_feature: &mut Array<i32>,
-    split_gain: &mut Array<f32>,
-    internal_weight: &mut Array<f64>,
-    internal_value: &mut Array<f64>,
-    internal_count: &mut Array<i32>,
-    decision_type: &mut Array<i32>,
-    threshold_in_bin: &mut Array<u32>,
-    threshold: &mut Array<f64>,
-    cat_boundaries: &mut Array<i32>,
-    cat_boundaries_inner: &mut Array<i32>,
+    leaf_value: &mut [f64],
+    leaf_weight: &mut [f64],
+    leaf_count: &mut [i32],
+    leaf_parent: &mut [i32],
+    leaf_depth: &mut [i32],
+    left_child: &mut [i32],
+    right_child: &mut [i32],
+    split_feature_inner: &mut [i32],
+    split_feature: &mut [i32],
+    split_gain: &mut [f32],
+    internal_weight: &mut [f64],
+    internal_value: &mut [f64],
+    internal_count: &mut [i32],
+    decision_type: &mut [i32],
+    threshold_in_bin: &mut [u32],
+    threshold: &mut [f64],
+    cat_boundaries: &mut [i32],
+    cat_boundaries_inner: &mut [i32],
     root_count: i32,
     n: u32,
     cat_n: u32,
@@ -163,22 +164,22 @@ fn init_tree_kernel(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 fn split_kernel(
-    leaf_value: &mut Array<f64>,
-    leaf_weight: &mut Array<f64>,
-    leaf_count: &mut Array<i32>,
-    leaf_parent: &mut Array<i32>,
-    leaf_depth: &mut Array<i32>,
-    left_child: &mut Array<i32>,
-    right_child: &mut Array<i32>,
-    split_feature_inner: &mut Array<i32>,
-    split_feature: &mut Array<i32>,
-    split_gain: &mut Array<f32>,
-    internal_weight: &mut Array<f64>,
-    internal_value: &mut Array<f64>,
-    internal_count: &mut Array<i32>,
-    decision_type: &mut Array<i32>,
-    threshold_in_bin: &mut Array<u32>,
-    threshold: &mut Array<f64>,
+    leaf_value: &mut [f64],
+    leaf_weight: &mut [f64],
+    leaf_count: &mut [i32],
+    leaf_parent: &mut [i32],
+    leaf_depth: &mut [i32],
+    left_child: &mut [i32],
+    right_child: &mut [i32],
+    split_feature_inner: &mut [i32],
+    split_feature: &mut [i32],
+    split_gain: &mut [f32],
+    internal_weight: &mut [f64],
+    internal_value: &mut [f64],
+    internal_count: &mut [i32],
+    decision_type: &mut [i32],
+    threshold_in_bin: &mut [u32],
+    threshold: &mut [f64],
     leaf_index: i32,
     num_leaves: i32,
     real_feature_index: i32,
@@ -276,24 +277,24 @@ fn split_kernel(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 fn split_categorical_kernel(
-    leaf_value: &mut Array<f64>,
-    leaf_weight: &mut Array<f64>,
-    leaf_count: &mut Array<i32>,
-    leaf_parent: &mut Array<i32>,
-    leaf_depth: &mut Array<i32>,
-    left_child: &mut Array<i32>,
-    right_child: &mut Array<i32>,
-    split_feature_inner: &mut Array<i32>,
-    split_feature: &mut Array<i32>,
-    split_gain: &mut Array<f32>,
-    internal_weight: &mut Array<f64>,
-    internal_value: &mut Array<f64>,
-    internal_count: &mut Array<i32>,
-    decision_type: &mut Array<i32>,
-    threshold_in_bin: &mut Array<u32>,
-    threshold: &mut Array<f64>,
-    cat_boundaries: &mut Array<i32>,
-    cat_boundaries_inner: &mut Array<i32>,
+    leaf_value: &mut [f64],
+    leaf_weight: &mut [f64],
+    leaf_count: &mut [i32],
+    leaf_parent: &mut [i32],
+    leaf_depth: &mut [i32],
+    left_child: &mut [i32],
+    right_child: &mut [i32],
+    split_feature_inner: &mut [i32],
+    split_feature: &mut [i32],
+    split_gain: &mut [f32],
+    internal_weight: &mut [f64],
+    internal_value: &mut [f64],
+    internal_count: &mut [i32],
+    decision_type: &mut [i32],
+    threshold_in_bin: &mut [u32],
+    threshold: &mut [f64],
+    cat_boundaries: &mut [i32],
+    cat_boundaries_inner: &mut [i32],
     leaf_index: i32,
     num_leaves: i32,
     real_feature_index: i32,
@@ -388,7 +389,7 @@ fn split_categorical_kernel(
 /// (Shrinkage). Single source both launch wrappers call (SP-1). Scalar math is f64
 /// (per-leaf, not per-row — D-14).
 #[cube]
-fn leaf_value_op(values: &mut Array<f64>, scalar: f64, is_add: u32, n: u32) {
+fn leaf_value_op(values: &mut [f64], scalar: f64, is_add: u32, n: u32) {
     let i = ABSOLUTE_POS;
     if i < n as usize {
         let v = values[i];
@@ -399,14 +400,14 @@ fn leaf_value_op(values: &mut Array<f64>, scalar: f64, is_add: u32, n: u32) {
 /// `ShrinkageKernel` (`cuda_tree.cu:290`): `cuda_leaf_value[i] *= rate`. Thin
 /// wrapper over [`leaf_value_op`] (SP-1).
 #[cube(launch)]
-fn shrinkage_kernel(values: &mut Array<f64>, rate: f64, n: u32) {
+fn shrinkage_kernel(values: &mut [f64], rate: f64, n: u32) {
     leaf_value_op(values, rate, 0u32, n);
 }
 
 /// `AddBiasKernel` (`cuda_tree.cu:303`): `cuda_leaf_value[i] += val`. Thin wrapper
 /// over [`leaf_value_op`] (SP-1).
 #[cube(launch)]
-fn add_bias_kernel(values: &mut Array<f64>, val: f64, n: u32) {
+fn add_bias_kernel(values: &mut [f64], val: f64, n: u32) {
     leaf_value_op(values, val, 1u32, n);
 }
 
@@ -419,7 +420,7 @@ const LEAF_OP_BLOCK: u32 = 1024;
 ///
 /// # Errors
 /// [`ComputeError::Runtime`] if `values` is empty.
-pub fn apply_shrinkage_on<R: cubecl::Runtime>(
+pub fn apply_shrinkage_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     values: &[f64],
     rate: f64,
@@ -432,7 +433,7 @@ pub fn apply_shrinkage_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// [`ComputeError::Runtime`] if `values` is empty.
-pub fn apply_add_bias_on<R: cubecl::Runtime>(
+pub fn apply_add_bias_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     values: &[f64],
     val: f64,
@@ -440,7 +441,7 @@ pub fn apply_add_bias_on<R: cubecl::Runtime>(
     apply_leaf_op_on(client, values, val, true)
 }
 
-fn apply_leaf_op_on<R: cubecl::Runtime>(
+fn apply_leaf_op_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     values: &[f64],
     scalar: f64,
@@ -462,7 +463,7 @@ fn apply_leaf_op_on<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(blocks, 1, 1),
                 CubeDim::new_1d(LEAF_OP_BLOCK),
-                ArrayArg::from_raw_parts(h.clone(), n),
+                BufferArg::from_raw_parts(h.clone(), n),
                 scalar,
                 n as u32,
             );
@@ -471,7 +472,7 @@ fn apply_leaf_op_on<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(blocks, 1, 1),
                 CubeDim::new_1d(LEAF_OP_BLOCK),
-                ArrayArg::from_raw_parts(h.clone(), n),
+                BufferArg::from_raw_parts(h.clone(), n),
                 scalar,
                 n as u32,
             );
@@ -530,7 +531,7 @@ pub const NUM_TREE_BUFFERS: usize = 18;
 /// scalar fan-out kernels; [`Self::shrink`] / [`Self::add_bias`] apply the
 /// elementwise leaf-value math; [`Self::to_host_tree`] reconstructs the host
 /// `lgbm_model::Tree` for the anchor compare.
-pub struct DeviceCudaTree<R: cubecl::Runtime> {
+pub struct DeviceCudaTree<R: crate::compat::Runtime> {
     device: TreeBuffers,
     /// Max leaves the tree is sized for.
     max_leaves: usize,
@@ -546,7 +547,7 @@ pub struct DeviceCudaTree<R: cubecl::Runtime> {
     _runtime: PhantomData<R>,
 }
 
-impl<R: cubecl::Runtime> DeviceCudaTree<R> {
+impl<R: crate::compat::Runtime> DeviceCudaTree<R> {
     /// Allocate the flat tree for `max_leaves` leaves and initialize it to a fresh
     /// single-leaf root (`leaf 0`, value 0, count `root_count`, parent -1). One
     /// counted `client.empty` per field, **exactly once** (D-15) — the SINGLE
@@ -674,24 +675,24 @@ impl<R: cubecl::Runtime> DeviceCudaTree<R> {
                 client,
                 CubeCount::Static(blocks, 1, 1),
                 CubeDim::new_1d(LEAF_OP_BLOCK.min(cat_len as u32).max(1)),
-                ArrayArg::from_raw_parts(d.leaf_value.clone(), n),
-                ArrayArg::from_raw_parts(d.leaf_weight.clone(), n),
-                ArrayArg::from_raw_parts(d.leaf_count.clone(), n),
-                ArrayArg::from_raw_parts(d.leaf_parent.clone(), n),
-                ArrayArg::from_raw_parts(d.leaf_depth.clone(), n),
-                ArrayArg::from_raw_parts(d.left_child.clone(), n),
-                ArrayArg::from_raw_parts(d.right_child.clone(), n),
-                ArrayArg::from_raw_parts(d.split_feature_inner.clone(), n),
-                ArrayArg::from_raw_parts(d.split_feature.clone(), n),
-                ArrayArg::from_raw_parts(d.split_gain.clone(), n),
-                ArrayArg::from_raw_parts(d.internal_weight.clone(), n),
-                ArrayArg::from_raw_parts(d.internal_value.clone(), n),
-                ArrayArg::from_raw_parts(d.internal_count.clone(), n),
-                ArrayArg::from_raw_parts(d.decision_type.clone(), n),
-                ArrayArg::from_raw_parts(d.threshold_in_bin.clone(), n),
-                ArrayArg::from_raw_parts(d.threshold.clone(), n),
-                ArrayArg::from_raw_parts(d.cat_boundaries.clone(), cat_len),
-                ArrayArg::from_raw_parts(d.cat_boundaries_inner.clone(), cat_len),
+                BufferArg::from_raw_parts(d.leaf_value.clone(), n),
+                BufferArg::from_raw_parts(d.leaf_weight.clone(), n),
+                BufferArg::from_raw_parts(d.leaf_count.clone(), n),
+                BufferArg::from_raw_parts(d.leaf_parent.clone(), n),
+                BufferArg::from_raw_parts(d.leaf_depth.clone(), n),
+                BufferArg::from_raw_parts(d.left_child.clone(), n),
+                BufferArg::from_raw_parts(d.right_child.clone(), n),
+                BufferArg::from_raw_parts(d.split_feature_inner.clone(), n),
+                BufferArg::from_raw_parts(d.split_feature.clone(), n),
+                BufferArg::from_raw_parts(d.split_gain.clone(), n),
+                BufferArg::from_raw_parts(d.internal_weight.clone(), n),
+                BufferArg::from_raw_parts(d.internal_value.clone(), n),
+                BufferArg::from_raw_parts(d.internal_count.clone(), n),
+                BufferArg::from_raw_parts(d.decision_type.clone(), n),
+                BufferArg::from_raw_parts(d.threshold_in_bin.clone(), n),
+                BufferArg::from_raw_parts(d.threshold.clone(), n),
+                BufferArg::from_raw_parts(d.cat_boundaries.clone(), cat_len),
+                BufferArg::from_raw_parts(d.cat_boundaries_inner.clone(), cat_len),
                 root_count,
                 n as u32,
                 cat_len as u32,
@@ -806,22 +807,22 @@ impl<R: cubecl::Runtime> DeviceCudaTree<R> {
                 client,
                 CubeCount::Static(1, 1, 1),
                 CubeDim::new_1d(15),
-                ArrayArg::from_raw_parts(d.leaf_value.clone(), n),
-                ArrayArg::from_raw_parts(d.leaf_weight.clone(), n),
-                ArrayArg::from_raw_parts(d.leaf_count.clone(), n),
-                ArrayArg::from_raw_parts(d.leaf_parent.clone(), n),
-                ArrayArg::from_raw_parts(d.leaf_depth.clone(), n),
-                ArrayArg::from_raw_parts(d.left_child.clone(), n),
-                ArrayArg::from_raw_parts(d.right_child.clone(), n),
-                ArrayArg::from_raw_parts(d.split_feature_inner.clone(), n),
-                ArrayArg::from_raw_parts(d.split_feature.clone(), n),
-                ArrayArg::from_raw_parts(d.split_gain.clone(), n),
-                ArrayArg::from_raw_parts(d.internal_weight.clone(), n),
-                ArrayArg::from_raw_parts(d.internal_value.clone(), n),
-                ArrayArg::from_raw_parts(d.internal_count.clone(), n),
-                ArrayArg::from_raw_parts(d.decision_type.clone(), n),
-                ArrayArg::from_raw_parts(d.threshold_in_bin.clone(), n),
-                ArrayArg::from_raw_parts(d.threshold.clone(), n),
+                BufferArg::from_raw_parts(d.leaf_value.clone(), n),
+                BufferArg::from_raw_parts(d.leaf_weight.clone(), n),
+                BufferArg::from_raw_parts(d.leaf_count.clone(), n),
+                BufferArg::from_raw_parts(d.leaf_parent.clone(), n),
+                BufferArg::from_raw_parts(d.leaf_depth.clone(), n),
+                BufferArg::from_raw_parts(d.left_child.clone(), n),
+                BufferArg::from_raw_parts(d.right_child.clone(), n),
+                BufferArg::from_raw_parts(d.split_feature_inner.clone(), n),
+                BufferArg::from_raw_parts(d.split_feature.clone(), n),
+                BufferArg::from_raw_parts(d.split_gain.clone(), n),
+                BufferArg::from_raw_parts(d.internal_weight.clone(), n),
+                BufferArg::from_raw_parts(d.internal_value.clone(), n),
+                BufferArg::from_raw_parts(d.internal_count.clone(), n),
+                BufferArg::from_raw_parts(d.decision_type.clone(), n),
+                BufferArg::from_raw_parts(d.threshold_in_bin.clone(), n),
+                BufferArg::from_raw_parts(d.threshold.clone(), n),
                 leaf_index,
                 num_leaves,
                 real_feature_index,
@@ -875,24 +876,24 @@ impl<R: cubecl::Runtime> DeviceCudaTree<R> {
                 client,
                 CubeCount::Static(1, 1, 1),
                 CubeDim::new_1d(17),
-                ArrayArg::from_raw_parts(d.leaf_value.clone(), n),
-                ArrayArg::from_raw_parts(d.leaf_weight.clone(), n),
-                ArrayArg::from_raw_parts(d.leaf_count.clone(), n),
-                ArrayArg::from_raw_parts(d.leaf_parent.clone(), n),
-                ArrayArg::from_raw_parts(d.leaf_depth.clone(), n),
-                ArrayArg::from_raw_parts(d.left_child.clone(), n),
-                ArrayArg::from_raw_parts(d.right_child.clone(), n),
-                ArrayArg::from_raw_parts(d.split_feature_inner.clone(), n),
-                ArrayArg::from_raw_parts(d.split_feature.clone(), n),
-                ArrayArg::from_raw_parts(d.split_gain.clone(), n),
-                ArrayArg::from_raw_parts(d.internal_weight.clone(), n),
-                ArrayArg::from_raw_parts(d.internal_value.clone(), n),
-                ArrayArg::from_raw_parts(d.internal_count.clone(), n),
-                ArrayArg::from_raw_parts(d.decision_type.clone(), n),
-                ArrayArg::from_raw_parts(d.threshold_in_bin.clone(), n),
-                ArrayArg::from_raw_parts(d.threshold.clone(), n),
-                ArrayArg::from_raw_parts(d.cat_boundaries.clone(), n + 1),
-                ArrayArg::from_raw_parts(d.cat_boundaries_inner.clone(), n + 1),
+                BufferArg::from_raw_parts(d.leaf_value.clone(), n),
+                BufferArg::from_raw_parts(d.leaf_weight.clone(), n),
+                BufferArg::from_raw_parts(d.leaf_count.clone(), n),
+                BufferArg::from_raw_parts(d.leaf_parent.clone(), n),
+                BufferArg::from_raw_parts(d.leaf_depth.clone(), n),
+                BufferArg::from_raw_parts(d.left_child.clone(), n),
+                BufferArg::from_raw_parts(d.right_child.clone(), n),
+                BufferArg::from_raw_parts(d.split_feature_inner.clone(), n),
+                BufferArg::from_raw_parts(d.split_feature.clone(), n),
+                BufferArg::from_raw_parts(d.split_gain.clone(), n),
+                BufferArg::from_raw_parts(d.internal_weight.clone(), n),
+                BufferArg::from_raw_parts(d.internal_value.clone(), n),
+                BufferArg::from_raw_parts(d.internal_count.clone(), n),
+                BufferArg::from_raw_parts(d.decision_type.clone(), n),
+                BufferArg::from_raw_parts(d.threshold_in_bin.clone(), n),
+                BufferArg::from_raw_parts(d.threshold.clone(), n),
+                BufferArg::from_raw_parts(d.cat_boundaries.clone(), n + 1),
+                BufferArg::from_raw_parts(d.cat_boundaries_inner.clone(), n + 1),
                 leaf_index,
                 num_leaves,
                 real_feature_index,
@@ -942,7 +943,7 @@ impl<R: cubecl::Runtime> DeviceCudaTree<R> {
                     client,
                     CubeCount::Static(blocks, 1, 1),
                     CubeDim::new_1d(LEAF_OP_BLOCK.min(n as u32).max(1)),
-                    ArrayArg::from_raw_parts(h, self.max_leaves),
+                    BufferArg::from_raw_parts(h, self.max_leaves),
                     scalar,
                     n as u32,
                 );
@@ -951,7 +952,7 @@ impl<R: cubecl::Runtime> DeviceCudaTree<R> {
                     client,
                     CubeCount::Static(blocks, 1, 1),
                     CubeDim::new_1d(LEAF_OP_BLOCK.min(n as u32).max(1)),
-                    ArrayArg::from_raw_parts(h, self.max_leaves),
+                    BufferArg::from_raw_parts(h, self.max_leaves),
                     scalar,
                     n as u32,
                 );

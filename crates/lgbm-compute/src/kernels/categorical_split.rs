@@ -34,11 +34,11 @@
 //! evaluator does NOT bump internally; 22-04's driver branch MUST bump before the
 //! call.
 
+use crate::compat::ComputeClient;
 use crate::error::ComputeError;
 use crate::gain::{
     calculate_splitted_leaf_output, get_leaf_gain, get_split_gains, GainConfig, SplitInfo,
 };
-use cubecl::prelude::*;
 use lgbm_core::types::K_EPSILON;
 
 /// The categorical split result: the standard [`SplitInfo`] (gain/outputs/sums/
@@ -202,7 +202,7 @@ fn round_int(x: f64) -> i32 {
 /// itself is infallible. `client` is retained for API symmetry with the numeric
 /// finders (and future on-device dispatch) — the f64 anchor sort is host-serial.
 #[allow(clippy::too_many_arguments)]
-pub fn find_best_threshold_categorical<R: cubecl::Runtime>(
+pub fn find_best_threshold_categorical<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     hist: &[f64],
     cfg: &GainConfig,

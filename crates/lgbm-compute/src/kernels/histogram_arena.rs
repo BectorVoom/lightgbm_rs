@@ -35,10 +35,10 @@
 //! counted-`client.empty` "allocated exactly once" pattern this module mirrors, and
 //! the V5 `checked_mul` slab-sizing boundary (T-16-02-01).
 
+use crate::compat::ComputeClient;
 use core::marker::PhantomData;
 use std::collections::HashMap;
 
-use cubecl::prelude::*;
 use cubecl::server::Handle;
 
 use crate::error::ComputeError;
@@ -52,7 +52,7 @@ use crate::error::ComputeError;
 /// lands in a fresh non-aliasing slot with NO reallocation and NO bulk copy.
 ///
 /// See the module docs for the full contract; the whole-tree pool SWAP is Phase 18.
-pub struct HistArena<R: cubecl::Runtime> {
+pub struct HistArena<R: crate::compat::Runtime> {
     /// The reserved device-resident slot handles (allocated once, D-09).
     slots: Vec<Handle>,
     /// Number of `hist_t` cells each slot buffer is sized for (stride-2
@@ -79,7 +79,7 @@ pub struct HistArena<R: cubecl::Runtime> {
     _runtime: PhantomData<R>,
 }
 
-impl<R: cubecl::Runtime> HistArena<R> {
+impl<R: crate::compat::Runtime> HistArena<R> {
     /// Allocate the histogram slot pool for `num_slots` slots, each `slot_len_elems`
     /// `hist_t` cells — **one `client.empty` per slot, exactly once** (D-09). No
     /// allocation happens anywhere else in the module (no per-rotation / per-derive
@@ -441,6 +441,7 @@ impl<R: cubecl::Runtime> HistArena<R> {
 mod tests {
     use super::*;
     use crate::runtime::cpu_client;
+    use cubecl::prelude::*;
 
     /// D-09: `new` allocates exactly `num_slots` device buffers — the counter equals
     /// `num_slots` and `slots.len()` matches.
@@ -607,9 +608,9 @@ mod tests {
                 &client,
                 CubeCount::Static(64, 1, 1),
                 CubeDim::new_1d(256),
-                ArrayArg::from_raw_parts(h_parent, slot_len),
-                ArrayArg::from_raw_parts(h_smaller, slot_len),
-                ArrayArg::from_raw_parts(h_larger.clone(), slot_len),
+                BufferArg::from_raw_parts(h_parent, slot_len),
+                BufferArg::from_raw_parts(h_smaller, slot_len),
+                BufferArg::from_raw_parts(h_larger.clone(), slot_len),
             );
         }
 
@@ -766,9 +767,9 @@ mod tests {
                 &client,
                 CubeCount::Static(64, 1, 1),
                 CubeDim::new_1d(256),
-                ArrayArg::from_raw_parts(h_parent, slot_len),
-                ArrayArg::from_raw_parts(h_smaller, slot_len),
-                ArrayArg::from_raw_parts(h_larger.clone(), slot_len),
+                BufferArg::from_raw_parts(h_parent, slot_len),
+                BufferArg::from_raw_parts(h_smaller, slot_len),
+                BufferArg::from_raw_parts(h_larger.clone(), slot_len),
             );
         }
 

@@ -32,9 +32,11 @@ lgbm-model = { path = "../lgbm-model" }
 # boosting → tree-learner gather loops under the GIL-released train/predict.
 mimalloc = { version = "0.1", default-features = false }
 # The PyO3 / numpy / pyo3-polars version triangle (08-RESEARCH Pitfall 1, BLOCKING):
-# pyo3 0.27 is the floor required by pyo3-polars 0.26; numpy 0.27 is the
-# pyo3-0.27-compatible rust-numpy release. Mixing numpy 0.28 (needs pyo3 0.28)
-# with pyo3-polars 0.26 will NOT compile — these three must move together.
+# pyo3 0.29 is the floor required by pyo3-polars 0.28 (polars 0.55); numpy 0.29 is
+# the pyo3-0.29-compatible rust-numpy release. Mixing majors will NOT compile — these
+# three (plus polars) must move together. Raised from pyo3 0.27 / pyo3-polars 0.26 /
+# polars 0.53 for cubecl 0.11: polars 0.53 pins `chrono <=0.4.41`, which conflicts
+# with cubecl-environment's `turso_core` (`chrono ^0.4.42`) in the shared lockfile.
 # NOTE: `extension-module` is deliberately NOT enabled here. It tells pyo3 to
 # leave libpython unlinked (the host interpreter provides the symbols at import
 # time) — correct for the maturin wheel build, which adds it via
@@ -43,22 +45,22 @@ mimalloc = { version = "0.1", default-features = false }
 # Enabling it ONLY through maturin lets `cargo test` link libpython and run the
 # Rust units (08-05 D-08 coercion seam), while the wheel still builds as a
 # proper extension module.
-pyo3 = { version = "0.27", features = ["abi3-py311"] }
-numpy = "0.27"
+pyo3 = { version = "0.29", features = ["abi3-py311"] }
+numpy = "0.29"
 # `dtype-categorical` makes the polars `DataType::Categorical`/`Enum` variants
 # available so the Arrow-stream ingest can faithfully route Categorical/Enum
 # columns to LightGBM categorical features (D-04). It propagates `polars/dtype-
-# categorical` to the same polars 0.53 core pyo3-polars already pulls (one tree).
-pyo3-polars = { version = "0.26", features = ["dtype-categorical"] }
+# categorical` to the same polars 0.55 core pyo3-polars already pulls (one tree).
+pyo3-polars = { version = "0.28", features = ["dtype-categorical"] }
 # Direct `polars` dep for `DataType` / `Column` introspection in marshalling.
-# Pinned to the SAME 0.53 core pyo3-polars resolves so the Arrow C-stream
+# Pinned to the SAME 0.55 core pyo3-polars resolves so the Arrow C-stream
 # `PyDataFrame -> polars::DataFrame` types are identical (no version-bridge gap).
-# `dtype-u8`/`dtype-u16` are REQUIRED alongside `dtype-categorical`: polars 0.53
+# `dtype-u8`/`dtype-u16` are REQUIRED alongside `dtype-categorical`: polars 0.53+
 # picks the narrowest physical code width for a categorical (u8 for <=256 cats),
 # and `to_physical_repr()` panics with `unimplemented!()` if that width's Series
 # impl is feature-gated off. Enabling both makes category codes of ANY cardinality
 # materializable to the f64 codes the facade `find_bin_categorical` path consumes.
-polars = { version = "0.53", default-features = false, features = [
+polars = { version = "0.55", default-features = false, features = [
     "dtype-categorical",
     "dtype-u8",
     "dtype-u16",
@@ -67,7 +69,7 @@ polars = { version = "0.53", default-features = false, features = [
 [dev-dependencies]
 # `auto-initialize` boots a CPython interpreter for `cargo test` so the Rust
 # units can drive a live `PyDict`/`Python::attach` (the D-08 coercion paths).
-pyo3 = { version = "0.27", features = ["abi3-py311", "auto-initialize"] }
+pyo3 = { version = "0.29", features = ["abi3-py311", "auto-initialize"] }
 
 [lib]
 # The compiled extension module (`lightgbm_rs._core`, D-11/D-12). `rlib` is added

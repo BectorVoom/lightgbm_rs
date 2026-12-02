@@ -182,9 +182,9 @@ fn round_int_f32(x: f32) -> i32 {
 #[cube]
 #[allow(clippy::too_many_arguments)]
 pub fn split_scan_body(
-    hist: &Array<f64>,
+    hist: &[f64],
     hist_base: u32,
-    out: &mut Array<f64>,
+    out: &mut [f64],
     out_base: u32,
     num_bin: i32,
     offset: i32,
@@ -540,8 +540,8 @@ pub fn split_scan_body(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_split_kernel(
-    hist: &Array<f64>,
-    out: &mut Array<f64>,
+    hist: &[f64],
+    out: &mut [f64],
     num_bin: i32,
     offset: i32,
     default_bin: i32,
@@ -612,7 +612,7 @@ pub fn find_best_split_kernel(
 ///   path_smooth are not yet implemented).
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_split_cpu(
-    client: &cubecl::prelude::ComputeClient<ActiveRuntime>,
+    client: &crate::compat::ComputeClient<ActiveRuntime>,
     hist: &[f64],
     cfg: &GainConfig,
     num_bin: u32,
@@ -651,8 +651,8 @@ pub fn find_best_split_cpu(
 /// # Errors
 /// Same as [`find_best_split_cpu`].
 #[allow(clippy::too_many_arguments)]
-pub fn find_best_split_f64_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn find_best_split_f64_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     hist: &[f64],
     cfg: &GainConfig,
     num_bin: u32,
@@ -793,8 +793,8 @@ pub fn find_best_split_f64_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_hist, hist.len()),
-            ArrayArg::from_raw_parts(h_out.clone(), out_len),
+            BufferArg::from_raw_parts(h_hist, hist.len()),
+            BufferArg::from_raw_parts(h_out.clone(), out_len),
             num_bin as i32,
             offset,
             default_bin as i32,
@@ -942,8 +942,8 @@ static SCAN_SIBLINGS_TUNER: LocalTuner<LaunchKey, String> = local_tuner!("scan_s
 /// sync with the in-place fallback launch in [`find_best_splits_fused_inner`].
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-fn launch_scan_at<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn launch_scan_at<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     w: u32,
     n: usize,
     buf_len: usize,
@@ -972,15 +972,15 @@ fn launch_scan_at<R: cubecl::Runtime>(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(w),
-            ArrayArg::from_raw_parts(inputs[0].clone(), buf_len),
-            ArrayArg::from_raw_parts(inputs[1].clone(), out_len),
-            ArrayArg::from_raw_parts(inputs[2].clone(), n),
-            ArrayArg::from_raw_parts(inputs[3].clone(), n),
-            ArrayArg::from_raw_parts(inputs[4].clone(), n),
-            ArrayArg::from_raw_parts(inputs[5].clone(), n),
-            ArrayArg::from_raw_parts(inputs[6].clone(), n),
-            ArrayArg::from_raw_parts(inputs[7].clone(), n),
-            ArrayArg::from_raw_parts(inputs[8].clone(), n),
+            BufferArg::from_raw_parts(inputs[0].clone(), buf_len),
+            BufferArg::from_raw_parts(inputs[1].clone(), out_len),
+            BufferArg::from_raw_parts(inputs[2].clone(), n),
+            BufferArg::from_raw_parts(inputs[3].clone(), n),
+            BufferArg::from_raw_parts(inputs[4].clone(), n),
+            BufferArg::from_raw_parts(inputs[5].clone(), n),
+            BufferArg::from_raw_parts(inputs[6].clone(), n),
+            BufferArg::from_raw_parts(inputs[7].clone(), n),
+            BufferArg::from_raw_parts(inputs[8].clone(), n),
             if use_l1 { 1u32 } else { 0u32 },
             min_data_in_leaf,
             min_sum_hessian_in_leaf,
@@ -1019,8 +1019,8 @@ fn launch_scan_at<R: cubecl::Runtime>(
 /// the persistent winner lives in [`SCAN_TUNER`]'s key state, not here.
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-fn scan_wset_tunable_set<R: cubecl::Runtime>(
-    client: cubecl::prelude::ComputeClient<R>,
+fn scan_wset_tunable_set<R: crate::compat::Runtime>(
+    client: crate::compat::ComputeClient<R>,
     n: usize,
     buf_len: usize,
     out_len: usize,
@@ -1087,8 +1087,8 @@ fn scan_wset_tunable_set<R: cubecl::Runtime>(
 /// explicitly. Same OVERWRITE class as the single-leaf scan.
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-fn launch_scan_siblings_at<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn launch_scan_siblings_at<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     w: u32,
     n: usize,
     buf_len: usize,
@@ -1124,16 +1124,16 @@ fn launch_scan_siblings_at<R: cubecl::Runtime>(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(w),
-            ArrayArg::from_raw_parts(inputs[0].clone(), buf_len),
-            ArrayArg::from_raw_parts(inputs[1].clone(), buf_len),
-            ArrayArg::from_raw_parts(inputs[2].clone(), out_len),
-            ArrayArg::from_raw_parts(inputs[3].clone(), n),
-            ArrayArg::from_raw_parts(inputs[4].clone(), n),
-            ArrayArg::from_raw_parts(inputs[5].clone(), n),
-            ArrayArg::from_raw_parts(inputs[6].clone(), n),
-            ArrayArg::from_raw_parts(inputs[7].clone(), n),
-            ArrayArg::from_raw_parts(inputs[8].clone(), n),
-            ArrayArg::from_raw_parts(inputs[9].clone(), n),
+            BufferArg::from_raw_parts(inputs[0].clone(), buf_len),
+            BufferArg::from_raw_parts(inputs[1].clone(), buf_len),
+            BufferArg::from_raw_parts(inputs[2].clone(), out_len),
+            BufferArg::from_raw_parts(inputs[3].clone(), n),
+            BufferArg::from_raw_parts(inputs[4].clone(), n),
+            BufferArg::from_raw_parts(inputs[5].clone(), n),
+            BufferArg::from_raw_parts(inputs[6].clone(), n),
+            BufferArg::from_raw_parts(inputs[7].clone(), n),
+            BufferArg::from_raw_parts(inputs[8].clone(), n),
+            BufferArg::from_raw_parts(inputs[9].clone(), n),
             if use_l1 { 1u32 } else { 0u32 },
             min_data_in_leaf,
             min_sum_hessian_in_leaf,
@@ -1165,8 +1165,8 @@ fn launch_scan_siblings_at<R: cubecl::Runtime>(
 /// SEPARATE [`SCAN_SIBLINGS_TUNER`] namespace.
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-fn scan_wset_siblings_tunable_set<R: cubecl::Runtime>(
-    client: cubecl::prelude::ComputeClient<R>,
+fn scan_wset_siblings_tunable_set<R: crate::compat::Runtime>(
+    client: crate::compat::ComputeClient<R>,
     n: usize,
     buf_len: usize,
     out_len: usize,
@@ -1253,15 +1253,15 @@ fn scan_wset_siblings_tunable_set<R: cubecl::Runtime>(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_kernel(
-    hist: &Array<f64>,
-    out: &mut Array<f64>,
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    hist: &[f64],
+    out: &mut [f64],
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     // LEAF-LEVEL scalars (shared across the batch).
     use_l1: u32,
     min_data_in_leaf: i32,
@@ -1348,8 +1348,8 @@ pub fn find_best_splits_fused_kernel(
 #[cfg(feature = "gpu")]
 #[cube]
 fn resolve_child_num_data(
-    ranges: &Array<i32>,
-    roles: &Array<i32>,
+    ranges: &[i32],
+    roles: &[i32],
     split_slot: u32,
     which: u32,
     parent_count: i32,
@@ -1370,15 +1370,15 @@ fn resolve_child_num_data(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_kernel_devcount(
-    hist: &Array<f64>,
-    out: &mut Array<f64>,
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    hist: &[f64],
+    out: &mut [f64],
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     // LEAF-LEVEL scalars (shared across the batch) — as find_best_splits_fused_kernel.
     use_l1: u32,
     min_data_in_leaf: i32,
@@ -1393,8 +1393,8 @@ pub fn find_best_splits_fused_kernel_devcount(
     sum_gradient: f64,
     sum_hessian: f64,
     // DEVICE `num_data` source (SPEC-DRGL-12) — REPLACES the host `num_data: i32` scalar.
-    ranges: &Array<i32>,
-    roles: &Array<i32>,
+    ranges: &[i32],
+    roles: &[i32],
     split_slot: u32,
     which: u32,        // 0=Left 1=Right 2=Smaller 3=Larger (SPEC-DRGL-05 generalization)
     parent_count: i32, // host-known parent row count (upper bound; no new sync)
@@ -1454,23 +1454,23 @@ pub fn find_best_splits_fused_kernel_devcount(
 /// is BIT-IDENTICAL to two separate single-slot scans; co-packing only changes WHICH
 /// launch a feature's scan runs in, not its math.
 ///
-/// `split_scan_body` takes ONE `hist: &Array<f64>` and cannot select between two
+/// `split_scan_body` takes ONE `hist: &[f64]` and cannot select between two
 /// Array refs into a binding, so the body is called in EACH arm with that sibling's
 /// histogram + that sibling's leaf scalars.
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_siblings_kernel(
-    hist_a: &Array<f64>,
-    hist_b: &Array<f64>,
-    out: &mut Array<f64>,
+    hist_a: &[f64],
+    hist_b: &[f64],
+    out: &mut [f64],
     // SHARED per-feature params (length n; both siblings share the dataset layout).
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     // SHARED cfg scalars.
     use_l1: u32,
     min_data_in_leaf: i32,
@@ -1574,16 +1574,16 @@ pub fn find_best_splits_fused_siblings_kernel(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_siblings_kernel_devcount(
-    hist_a: &Array<f64>,
-    hist_b: &Array<f64>,
-    out: &mut Array<f64>,
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    hist_a: &[f64],
+    hist_b: &[f64],
+    out: &mut [f64],
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     use_l1: u32,
     min_data_in_leaf: i32,
     min_sum_hessian_in_leaf: f64,
@@ -1602,8 +1602,8 @@ pub fn find_best_splits_fused_siblings_kernel_devcount(
     sum_gradient_b: f64,
     sum_hessian_b: f64,
     // DEVICE `num_data` source (SPEC-DRGL-13) — REPLACES the host num_data_a/num_data_b.
-    ranges: &Array<i32>,
-    roles: &Array<i32>,
+    ranges: &[i32],
+    roles: &[i32],
     split_slot: u32,
     which_a: u32, // sibling A's child selector (SPEC-DRGL-05: 0=Left/2=Smaller)
     which_b: u32, // sibling B's child selector (1=Right/3=Larger)
@@ -1773,14 +1773,14 @@ fn scan_staged_enabled() -> bool {
 /// deferral silently falls back to the byte-identical eager loop on any other config
 /// (instead of the Backend seam's typed error).
 #[cfg(feature = "gpu")]
-pub fn deferred_scan_config_applies<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn deferred_scan_config_applies<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     cfg: &GainConfig,
 ) -> bool {
-    <R as cubecl::Runtime>::name(client) != "cpu"
+    client.name() != "cpu"
         && scan_staged_enabled()
         && scan_variants_applicable(cfg)
-        && !scan_pargain_enabled(<R as cubecl::Runtime>::name(client))
+        && !scan_pargain_enabled(client.name())
         && scan_official_enabled(client)
         && reduce_par_enabled(client)
 }
@@ -1801,8 +1801,8 @@ pub fn deferred_scan_config_applies<R: cubecl::Runtime>(
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn scan_rev_branch_staged(
-    sm: &Slice<f64>,
-    state: &mut SliceMut<f64>,
+    sm: &[f64],
+    state: &mut [f64],
     num_bin: i32,
     offset: i32,
     default_bin: i32,
@@ -1901,8 +1901,8 @@ fn scan_rev_branch_staged(
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn scan_fwd_branch_staged(
-    sm: &Slice<f64>,
-    state: &mut SliceMut<f64>,
+    sm: &[f64],
+    state: &mut [f64],
     offset: i32,
     default_bin: i32,
     skip_default_bin: u32, // 0|1
@@ -1994,9 +1994,9 @@ fn scan_fwd_branch_staged(
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn merge_finalize_staged(
-    state_rev: &Slice<f64>,
-    state_fwd: &Slice<f64>,
-    out: &mut Array<f64>,
+    state_rev: &[f64],
+    state_fwd: &[f64],
+    out: &mut [f64],
     out_base: u32,
     use_l1: u32,
     lambda_l1: f64,
@@ -2068,15 +2068,15 @@ fn merge_finalize_staged(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_staged_kernel(
-    hist: &Array<f64>,
-    out: &mut Array<f64>,
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    hist: &[f64],
+    out: &mut [f64],
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     // LEAF-LEVEL scalars (shared across the batch).
     use_l1: u32,
     min_data_in_leaf: i32,
@@ -2090,9 +2090,9 @@ pub fn find_best_splits_fused_staged_kernel(
 ) {
     let f = CUBE_POS_X;
     let fi = f as usize;
-    let mut sm = SharedMemory::<f64>::new(SCAN_STAGE_MAX_CELLS);
-    let mut state_rev = SharedMemory::<f64>::new(8usize);
-    let mut state_fwd = SharedMemory::<f64>::new(8usize);
+    let mut sm = Shared::<[f64]>::new_slice(SCAN_STAGE_MAX_CELLS);
+    let mut state_rev = Shared::<[f64]>::new_slice(8usize);
+    let mut state_fwd = Shared::<[f64]>::new_slice(8usize);
 
     // Cooperative stage: all lanes copy this feature's histogram region into LDS
     // (a pure copy — the scan below reads the identical f64 bits). `num_bin` is
@@ -2109,8 +2109,8 @@ pub fn find_best_splits_fused_staged_kernel(
 
     if UNIT_POS == 0 {
         scan_rev_branch_staged(
-            &sm.to_slice(),
-            &mut state_rev.to_slice_mut(),
+            &sm,
+            &mut state_rev,
             num_bin[fi],
             offset[fi],
             default_bin[fi],
@@ -2135,8 +2135,8 @@ pub fn find_best_splits_fused_staged_kernel(
     // either way; this pick is the NVIDIA-optimal one and AMD-neutral.)
     if UNIT_POS == 32 {
         scan_fwd_branch_staged(
-            &sm.to_slice(),
-            &mut state_fwd.to_slice_mut(),
+            &sm,
+            &mut state_fwd,
             offset[fi],
             default_bin[fi],
             skip_default_bin[fi],
@@ -2156,8 +2156,8 @@ pub fn find_best_splits_fused_staged_kernel(
 
     if UNIT_POS == 0 {
         merge_finalize_staged(
-            &state_rev.to_slice(),
-            &state_fwd.to_slice(),
+            &state_rev,
+            &state_fwd,
             out,
             f * 12u32,
             use_l1,
@@ -2178,15 +2178,15 @@ pub fn find_best_splits_fused_staged_kernel(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_staged_parprefix_kernel(
-    hist: &Array<f64>,
-    out: &mut Array<f64>,
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    hist: &[f64],
+    out: &mut [f64],
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     use_l1: u32,
     min_data_in_leaf: i32,
     min_sum_hessian_in_leaf: f64,
@@ -2199,28 +2199,28 @@ pub fn find_best_splits_fused_staged_parprefix_kernel(
 ) {
     let f = CUBE_POS_X;
     let fi = f as usize;
-    let mut sm = SharedMemory::<f64>::new(SCAN_STAGE_MAX_CELLS);
-    let mut state_rev = SharedMemory::<f64>::new(8usize);
-    let mut state_fwd = SharedMemory::<f64>::new(8usize);
-    let mut rev_ag = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_ah = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_lc = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_ok = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ag = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ah = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_lc = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ok = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_pg = SharedMemory::<f64>::new(32usize);
-    let mut rev_pk = SharedMemory::<f64>::new(32usize);
-    let mut rev_pa = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pg = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pk = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pa = SharedMemory::<f64>::new(32usize);
+    let mut sm = Shared::<[f64]>::new_slice(SCAN_STAGE_MAX_CELLS);
+    let mut state_rev = Shared::<[f64]>::new_slice(8usize);
+    let mut state_fwd = Shared::<[f64]>::new_slice(8usize);
+    let mut rev_ag = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_ah = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_lc = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_ok = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ag = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ah = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_lc = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ok = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_pg = Shared::<[f64]>::new_slice(32usize);
+    let mut rev_pk = Shared::<[f64]>::new_slice(32usize);
+    let mut rev_pa = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pg = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pk = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pa = Shared::<[f64]>::new_slice(32usize);
     // Parallel-prefix scratch (chunk totals/bases + break minima), reused rev→fwd.
-    let mut ct_g = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut ct_h = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut ct_c = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut lmin = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
+    let mut ct_g = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut ct_h = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut ct_c = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut lmin = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
 
     let base = slot_off[fi] as usize;
     let cells = (u32::cast_from(num_bin[fi]) as usize) * 2;
@@ -2234,15 +2234,15 @@ pub fn find_best_splits_fused_staged_parprefix_kernel(
 
     // PHASE 1: all-lanes parallel prefix, rev then fwd (reuse ct/lmin scratch).
     parprefix_store_rev(
-        &sm.to_slice(),
-        &mut rev_ag.to_slice_mut(),
-        &mut rev_ah.to_slice_mut(),
-        &mut rev_lc.to_slice_mut(),
-        &mut rev_ok.to_slice_mut(),
-        &mut ct_g.to_slice_mut(),
-        &mut ct_h.to_slice_mut(),
-        &mut ct_c.to_slice_mut(),
-        &mut lmin.to_slice_mut(),
+        &sm,
+        &mut rev_ag,
+        &mut rev_ah,
+        &mut rev_lc,
+        &mut rev_ok,
+        &mut ct_g,
+        &mut ct_h,
+        &mut ct_c,
+        &mut lmin,
         num_bin[fi],
         offset[fi],
         default_bin[fi],
@@ -2255,15 +2255,15 @@ pub fn find_best_splits_fused_staged_parprefix_kernel(
     );
     sync_cube();
     parprefix_store_fwd(
-        &sm.to_slice(),
-        &mut fwd_ag.to_slice_mut(),
-        &mut fwd_ah.to_slice_mut(),
-        &mut fwd_lc.to_slice_mut(),
-        &mut fwd_ok.to_slice_mut(),
-        &mut ct_g.to_slice_mut(),
-        &mut ct_h.to_slice_mut(),
-        &mut ct_c.to_slice_mut(),
-        &mut lmin.to_slice_mut(),
+        &sm,
+        &mut fwd_ag,
+        &mut fwd_ah,
+        &mut fwd_lc,
+        &mut fwd_ok,
+        &mut ct_g,
+        &mut ct_h,
+        &mut ct_c,
+        &mut lmin,
         offset[fi],
         default_bin[fi],
         skip_default_bin[fi],
@@ -2278,12 +2278,12 @@ pub fn find_best_splits_fused_staged_parprefix_kernel(
     // PHASE 2: warp-split parallel gain scans (unchanged from pargain).
     if UNIT_POS < 32 {
         pargain_lane_scan(
-            &rev_ag.to_slice(),
-            &rev_ah.to_slice(),
-            &rev_ok.to_slice(),
-            &mut rev_pg.to_slice_mut(),
-            &mut rev_pk.to_slice_mut(),
-            &mut rev_pa.to_slice_mut(),
+            &rev_ag,
+            &rev_ah,
+            &rev_ok,
+            &mut rev_pg,
+            &mut rev_pk,
+            &mut rev_pa,
             UNIT_POS,
             rev_count[fi],
             0u32,
@@ -2296,12 +2296,12 @@ pub fn find_best_splits_fused_staged_parprefix_kernel(
         );
     } else {
         pargain_lane_scan(
-            &fwd_ag.to_slice(),
-            &fwd_ah.to_slice(),
-            &fwd_ok.to_slice(),
-            &mut fwd_pg.to_slice_mut(),
-            &mut fwd_pk.to_slice_mut(),
-            &mut fwd_pa.to_slice_mut(),
+            &fwd_ag,
+            &fwd_ah,
+            &fwd_ok,
+            &mut fwd_pg,
+            &mut fwd_pk,
+            &mut fwd_pa,
             UNIT_POS - 32,
             fwd_count[fi],
             1u32,
@@ -2318,13 +2318,13 @@ pub fn find_best_splits_fused_staged_parprefix_kernel(
     // PHASE 3 + merge (unchanged from pargain).
     if UNIT_POS == 0 {
         pargain_assemble_state(
-            &rev_pg.to_slice(),
-            &rev_pk.to_slice(),
-            &rev_pa.to_slice(),
-            &rev_ag.to_slice(),
-            &rev_ah.to_slice(),
-            &rev_lc.to_slice(),
-            &mut state_rev.to_slice_mut(),
+            &rev_pg,
+            &rev_pk,
+            &rev_pa,
+            &rev_ag,
+            &rev_ah,
+            &rev_lc,
+            &mut state_rev,
             0u32,
             num_bin[fi] - 2,
             -1i32,
@@ -2334,13 +2334,13 @@ pub fn find_best_splits_fused_staged_parprefix_kernel(
     }
     if UNIT_POS == 32 {
         pargain_assemble_state(
-            &fwd_pg.to_slice(),
-            &fwd_pk.to_slice(),
-            &fwd_pa.to_slice(),
-            &fwd_ag.to_slice(),
-            &fwd_ah.to_slice(),
-            &fwd_lc.to_slice(),
-            &mut state_fwd.to_slice_mut(),
+            &fwd_pg,
+            &fwd_pk,
+            &fwd_pa,
+            &fwd_ag,
+            &fwd_ah,
+            &fwd_lc,
+            &mut state_fwd,
             1u32,
             offset[fi],
             1i32,
@@ -2352,8 +2352,8 @@ pub fn find_best_splits_fused_staged_parprefix_kernel(
 
     if UNIT_POS == 0 {
         merge_finalize_staged(
-            &state_rev.to_slice(),
-            &state_fwd.to_slice(),
+            &state_rev,
+            &state_fwd,
             out,
             f * 12u32,
             use_l1,
@@ -2377,15 +2377,15 @@ pub fn find_best_splits_fused_staged_parprefix_kernel(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_staged_parprefix_kernel_devcount(
-    hist: &Array<f64>,
-    out: &mut Array<f64>,
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    hist: &[f64],
+    out: &mut [f64],
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     use_l1: u32,
     min_data_in_leaf: i32,
     min_sum_hessian_in_leaf: f64,
@@ -2395,8 +2395,8 @@ pub fn find_best_splits_fused_staged_parprefix_kernel_devcount(
     sum_gradient: f64,
     sum_hessian: f64,
     // DEVICE `num_data` source (SPEC-DRGL-12) — REPLACES the host `num_data: i32` scalar.
-    ranges: &Array<i32>,
-    roles: &Array<i32>,
+    ranges: &[i32],
+    roles: &[i32],
     split_slot: u32,
     which: u32,
     parent_count: i32,
@@ -2406,27 +2406,27 @@ pub fn find_best_splits_fused_staged_parprefix_kernel_devcount(
 
     let f = CUBE_POS_X;
     let fi = f as usize;
-    let mut sm = SharedMemory::<f64>::new(SCAN_STAGE_MAX_CELLS);
-    let mut state_rev = SharedMemory::<f64>::new(8usize);
-    let mut state_fwd = SharedMemory::<f64>::new(8usize);
-    let mut rev_ag = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_ah = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_lc = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_ok = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ag = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ah = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_lc = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ok = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_pg = SharedMemory::<f64>::new(32usize);
-    let mut rev_pk = SharedMemory::<f64>::new(32usize);
-    let mut rev_pa = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pg = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pk = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pa = SharedMemory::<f64>::new(32usize);
-    let mut ct_g = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut ct_h = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut ct_c = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut lmin = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
+    let mut sm = Shared::<[f64]>::new_slice(SCAN_STAGE_MAX_CELLS);
+    let mut state_rev = Shared::<[f64]>::new_slice(8usize);
+    let mut state_fwd = Shared::<[f64]>::new_slice(8usize);
+    let mut rev_ag = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_ah = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_lc = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_ok = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ag = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ah = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_lc = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ok = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_pg = Shared::<[f64]>::new_slice(32usize);
+    let mut rev_pk = Shared::<[f64]>::new_slice(32usize);
+    let mut rev_pa = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pg = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pk = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pa = Shared::<[f64]>::new_slice(32usize);
+    let mut ct_g = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut ct_h = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut ct_c = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut lmin = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
 
     let base = slot_off[fi] as usize;
     let cells = (u32::cast_from(num_bin[fi]) as usize) * 2;
@@ -2440,15 +2440,15 @@ pub fn find_best_splits_fused_staged_parprefix_kernel_devcount(
 
     // PHASE 1: all-lanes parallel prefix, rev then fwd (reuse ct/lmin scratch).
     parprefix_store_rev(
-        &sm.to_slice(),
-        &mut rev_ag.to_slice_mut(),
-        &mut rev_ah.to_slice_mut(),
-        &mut rev_lc.to_slice_mut(),
-        &mut rev_ok.to_slice_mut(),
-        &mut ct_g.to_slice_mut(),
-        &mut ct_h.to_slice_mut(),
-        &mut ct_c.to_slice_mut(),
-        &mut lmin.to_slice_mut(),
+        &sm,
+        &mut rev_ag,
+        &mut rev_ah,
+        &mut rev_lc,
+        &mut rev_ok,
+        &mut ct_g,
+        &mut ct_h,
+        &mut ct_c,
+        &mut lmin,
         num_bin[fi],
         offset[fi],
         default_bin[fi],
@@ -2461,15 +2461,15 @@ pub fn find_best_splits_fused_staged_parprefix_kernel_devcount(
     );
     sync_cube();
     parprefix_store_fwd(
-        &sm.to_slice(),
-        &mut fwd_ag.to_slice_mut(),
-        &mut fwd_ah.to_slice_mut(),
-        &mut fwd_lc.to_slice_mut(),
-        &mut fwd_ok.to_slice_mut(),
-        &mut ct_g.to_slice_mut(),
-        &mut ct_h.to_slice_mut(),
-        &mut ct_c.to_slice_mut(),
-        &mut lmin.to_slice_mut(),
+        &sm,
+        &mut fwd_ag,
+        &mut fwd_ah,
+        &mut fwd_lc,
+        &mut fwd_ok,
+        &mut ct_g,
+        &mut ct_h,
+        &mut ct_c,
+        &mut lmin,
         offset[fi],
         default_bin[fi],
         skip_default_bin[fi],
@@ -2484,12 +2484,12 @@ pub fn find_best_splits_fused_staged_parprefix_kernel_devcount(
     // PHASE 2: warp-split parallel gain scans (unchanged from pargain).
     if UNIT_POS < 32 {
         pargain_lane_scan(
-            &rev_ag.to_slice(),
-            &rev_ah.to_slice(),
-            &rev_ok.to_slice(),
-            &mut rev_pg.to_slice_mut(),
-            &mut rev_pk.to_slice_mut(),
-            &mut rev_pa.to_slice_mut(),
+            &rev_ag,
+            &rev_ah,
+            &rev_ok,
+            &mut rev_pg,
+            &mut rev_pk,
+            &mut rev_pa,
             UNIT_POS,
             rev_count[fi],
             0u32,
@@ -2502,12 +2502,12 @@ pub fn find_best_splits_fused_staged_parprefix_kernel_devcount(
         );
     } else {
         pargain_lane_scan(
-            &fwd_ag.to_slice(),
-            &fwd_ah.to_slice(),
-            &fwd_ok.to_slice(),
-            &mut fwd_pg.to_slice_mut(),
-            &mut fwd_pk.to_slice_mut(),
-            &mut fwd_pa.to_slice_mut(),
+            &fwd_ag,
+            &fwd_ah,
+            &fwd_ok,
+            &mut fwd_pg,
+            &mut fwd_pk,
+            &mut fwd_pa,
             UNIT_POS - 32,
             fwd_count[fi],
             1u32,
@@ -2524,13 +2524,13 @@ pub fn find_best_splits_fused_staged_parprefix_kernel_devcount(
     // PHASE 3 + merge (unchanged from pargain).
     if UNIT_POS == 0 {
         pargain_assemble_state(
-            &rev_pg.to_slice(),
-            &rev_pk.to_slice(),
-            &rev_pa.to_slice(),
-            &rev_ag.to_slice(),
-            &rev_ah.to_slice(),
-            &rev_lc.to_slice(),
-            &mut state_rev.to_slice_mut(),
+            &rev_pg,
+            &rev_pk,
+            &rev_pa,
+            &rev_ag,
+            &rev_ah,
+            &rev_lc,
+            &mut state_rev,
             0u32,
             num_bin[fi] - 2,
             -1i32,
@@ -2540,13 +2540,13 @@ pub fn find_best_splits_fused_staged_parprefix_kernel_devcount(
     }
     if UNIT_POS == 32 {
         pargain_assemble_state(
-            &fwd_pg.to_slice(),
-            &fwd_pk.to_slice(),
-            &fwd_pa.to_slice(),
-            &fwd_ag.to_slice(),
-            &fwd_ah.to_slice(),
-            &fwd_lc.to_slice(),
-            &mut state_fwd.to_slice_mut(),
+            &fwd_pg,
+            &fwd_pk,
+            &fwd_pa,
+            &fwd_ag,
+            &fwd_ah,
+            &fwd_lc,
+            &mut state_fwd,
             1u32,
             offset[fi],
             1i32,
@@ -2558,8 +2558,8 @@ pub fn find_best_splits_fused_staged_parprefix_kernel_devcount(
 
     if UNIT_POS == 0 {
         merge_finalize_staged(
-            &state_rev.to_slice(),
-            &state_fwd.to_slice(),
+            &state_rev,
+            &state_fwd,
             out,
             f * 12u32,
             use_l1,
@@ -2583,17 +2583,17 @@ pub fn find_best_splits_fused_staged_parprefix_kernel_devcount(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_siblings_staged_kernel(
-    hist_a: &Array<f64>,
-    hist_b: &Array<f64>,
-    out: &mut Array<f64>,
+    hist_a: &[f64],
+    hist_b: &[f64],
+    out: &mut [f64],
     // SHARED per-feature params (length n; both siblings share the dataset layout).
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     // SHARED cfg scalars.
     use_l1: u32,
     min_data_in_leaf: i32,
@@ -2615,9 +2615,9 @@ pub fn find_best_splits_fused_siblings_staged_kernel(
     let f = CUBE_POS_X;
     let fi = f as usize;
     let is_b = CUBE_POS_Y != 0;
-    let mut sm = SharedMemory::<f64>::new(SCAN_STAGE_MAX_CELLS);
-    let mut state_rev = SharedMemory::<f64>::new(8usize);
-    let mut state_fwd = SharedMemory::<f64>::new(8usize);
+    let mut sm = Shared::<[f64]>::new_slice(SCAN_STAGE_MAX_CELLS);
+    let mut state_rev = Shared::<[f64]>::new_slice(8usize);
+    let mut state_fwd = Shared::<[f64]>::new_slice(8usize);
 
     // Select this cube's sibling scalars (an Array ref cannot be `select`ed, so
     // the stage loop below branches on the sibling instead).
@@ -2648,8 +2648,8 @@ pub fn find_best_splits_fused_siblings_staged_kernel(
 
     if UNIT_POS == 0 {
         scan_rev_branch_staged(
-            &sm.to_slice(),
-            &mut state_rev.to_slice_mut(),
+            &sm,
+            &mut state_rev,
             num_bin[fi],
             offset[fi],
             default_bin[fi],
@@ -2674,8 +2674,8 @@ pub fn find_best_splits_fused_siblings_staged_kernel(
     // either way; this pick is the NVIDIA-optimal one and AMD-neutral.)
     if UNIT_POS == 32 {
         scan_fwd_branch_staged(
-            &sm.to_slice(),
-            &mut state_fwd.to_slice_mut(),
+            &sm,
+            &mut state_fwd,
             offset[fi],
             default_bin[fi],
             skip_default_bin[fi],
@@ -2698,8 +2698,8 @@ pub fn find_best_splits_fused_siblings_staged_kernel(
         // mapping `g = sib*n + f`).
         let g = select(is_b, n_feats + f, f);
         merge_finalize_staged(
-            &state_rev.to_slice(),
-            &state_fwd.to_slice(),
+            &state_rev,
+            &state_fwd,
             out,
             g * 12u32,
             use_l1,
@@ -2734,19 +2734,19 @@ pub fn find_best_splits_fused_siblings_staged_kernel(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_siblings_subtract_staged_kernel(
-    hist_smaller: &Array<f64>,
-    hist_parent: &Array<f64>,
+    hist_smaller: &[f64],
+    hist_parent: &[f64],
     // The FRESH larger-child histogram (`parent − smaller`), written by the sibling-B
     // cubes during staging — the materialized derived larger for future subtraction.
-    larger_out: &mut Array<f64>,
-    out: &mut Array<f64>,
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    larger_out: &mut [f64],
+    out: &mut [f64],
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     use_l1: u32,
     min_data_in_leaf: i32,
     min_sum_hessian_in_leaf: f64,
@@ -2765,9 +2765,9 @@ pub fn find_best_splits_fused_siblings_subtract_staged_kernel(
     let f = CUBE_POS_X;
     let fi = f as usize;
     let is_b = CUBE_POS_Y != 0;
-    let mut sm = SharedMemory::<f64>::new(SCAN_STAGE_MAX_CELLS);
-    let mut state_rev = SharedMemory::<f64>::new(8usize);
-    let mut state_fwd = SharedMemory::<f64>::new(8usize);
+    let mut sm = Shared::<[f64]>::new_slice(SCAN_STAGE_MAX_CELLS);
+    let mut state_rev = Shared::<[f64]>::new_slice(8usize);
+    let mut state_fwd = Shared::<[f64]>::new_slice(8usize);
 
     let min_gain_shift = select(is_b, min_gain_shift_b, min_gain_shift_a);
     let sum_gradient = select(is_b, sum_gradient_b, sum_gradient_a);
@@ -2799,8 +2799,8 @@ pub fn find_best_splits_fused_siblings_subtract_staged_kernel(
 
     if UNIT_POS == 0 {
         scan_rev_branch_staged(
-            &sm.to_slice(),
-            &mut state_rev.to_slice_mut(),
+            &sm,
+            &mut state_rev,
             num_bin[fi],
             offset[fi],
             default_bin[fi],
@@ -2819,8 +2819,8 @@ pub fn find_best_splits_fused_siblings_subtract_staged_kernel(
     }
     if UNIT_POS == 32 {
         scan_fwd_branch_staged(
-            &sm.to_slice(),
-            &mut state_fwd.to_slice_mut(),
+            &sm,
+            &mut state_fwd,
             offset[fi],
             default_bin[fi],
             skip_default_bin[fi],
@@ -2841,8 +2841,8 @@ pub fn find_best_splits_fused_siblings_subtract_staged_kernel(
     if UNIT_POS == 0 {
         let g = select(is_b, n_feats + f, f);
         merge_finalize_staged(
-            &state_rev.to_slice(),
-            &state_fwd.to_slice(),
+            &state_rev,
+            &state_fwd,
             out,
             g * 12u32,
             use_l1,
@@ -2903,7 +2903,7 @@ const SCAN_OFFICIAL_CUBE_DIM: u32 = 256;
 #[cube]
 #[allow(clippy::manual_div_ceil)] // matches best_split::stage1_block_scan (cubecl lowering)
 fn block_inclusive_scan_f64(v: f64, plane_dim: u32) -> f64 {
-    let mut stage = SharedMemory::<f64>::new(OFFICIAL_SCAN_STAGE);
+    let mut stage = Shared::<[f64]>::new_slice(OFFICIAL_SCAN_STAGE);
     let pd = plane_dim as usize;
     let i = UNIT_POS as usize;
     let lane = UNIT_POS_PLANE as usize;
@@ -2932,8 +2932,8 @@ fn block_inclusive_scan_f64(v: f64, plane_dim: u32) -> f64 {
 #[cube]
 #[allow(clippy::manual_div_ceil)]
 fn block_max_f64(v: f64, plane_dim: u32, ident: f64) -> f64 {
-    let mut stage = SharedMemory::<f64>::new(OFFICIAL_SCAN_STAGE);
-    let mut result = SharedMemory::<f64>::new(1usize);
+    let mut stage = Shared::<[f64]>::new_slice(OFFICIAL_SCAN_STAGE);
+    let mut result = Shared::<[f64]>::new_slice(1usize);
     let pd = plane_dim as usize;
     let i = UNIT_POS as usize;
     let lane = UNIT_POS_PLANE as usize;
@@ -2964,8 +2964,8 @@ fn block_max_f64(v: f64, plane_dim: u32, ident: f64) -> f64 {
 #[cube]
 #[allow(clippy::manual_div_ceil)]
 fn block_min_u32(v: u32, plane_dim: u32, ident: u32) -> u32 {
-    let mut stage = SharedMemory::<u32>::new(OFFICIAL_SCAN_STAGE);
-    let mut result = SharedMemory::<u32>::new(1usize);
+    let mut stage = Shared::<[u32]>::new_slice(OFFICIAL_SCAN_STAGE);
+    let mut result = Shared::<[u32]>::new_slice(1usize);
     let pd = plane_dim as usize;
     let i = UNIT_POS as usize;
     let lane = UNIT_POS_PLANE as usize;
@@ -3004,8 +3004,8 @@ fn block_min_u32(v: u32, plane_dim: u32, ident: u32) -> u32 {
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn official_branch_block(
-    sm: &Slice<f64>,
-    state: &mut SliceMut<f64>,
+    sm: &[f64],
+    state: &mut [f64],
     forward: u32, // 0 = reverse, 1 = forward
     num_bin: i32,
     offset: i32,
@@ -3084,7 +3084,7 @@ fn official_branch_block(
     let threshold = select(fwd, t + offset, t - 1 + offset);
 
     // ---- block argmax (gain desc, k asc) + is_splittable OR ----
-    let flag = block_max_f64(select(valid, 1.0, 0.0), plane_dim, 0.0);
+    let flag = block_max_f64(select(valid, 1.0f64, 0.0f64), plane_dim, 0.0);
     let gmax = block_max_f64(cand_gain, plane_dim, 0.0);
     // `gmax` is a selected element value (max, not a reduction), so the winning
     // lane's `cand_gain == gmax` holds bit-for-bit; `gmax > 0` excludes the all-
@@ -3123,15 +3123,15 @@ fn official_branch_block(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_staged_official_kernel(
-    hist: &Array<f64>,
-    out: &mut Array<f64>,
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    hist: &[f64],
+    out: &mut [f64],
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     use_l1: u32,
     min_data_in_leaf: i32,
     min_sum_hessian_in_leaf: f64,
@@ -3145,9 +3145,9 @@ pub fn find_best_splits_fused_staged_official_kernel(
 ) {
     let f = CUBE_POS_X;
     let fi = f as usize;
-    let mut sm = SharedMemory::<f64>::new(SCAN_STAGE_MAX_CELLS);
-    let mut state_rev = SharedMemory::<f64>::new(8usize);
-    let mut state_fwd = SharedMemory::<f64>::new(8usize);
+    let mut sm = Shared::<[f64]>::new_slice(SCAN_STAGE_MAX_CELLS);
+    let mut state_rev = Shared::<[f64]>::new_slice(8usize);
+    let mut state_fwd = Shared::<[f64]>::new_slice(8usize);
 
     let base = slot_off[fi] as usize;
     let cells = (u32::cast_from(num_bin[fi]) as usize) * 2;
@@ -3160,8 +3160,8 @@ pub fn find_best_splits_fused_staged_official_kernel(
     sync_cube();
 
     official_branch_block(
-        &sm.to_slice(),
-        &mut state_rev.to_slice_mut(),
+        &sm,
+        &mut state_rev,
         0u32,
         num_bin[fi],
         offset[fi],
@@ -3181,8 +3181,8 @@ pub fn find_best_splits_fused_staged_official_kernel(
     );
     sync_cube();
     official_branch_block(
-        &sm.to_slice(),
-        &mut state_fwd.to_slice_mut(),
+        &sm,
+        &mut state_fwd,
         1u32,
         num_bin[fi],
         offset[fi],
@@ -3204,8 +3204,8 @@ pub fn find_best_splits_fused_staged_official_kernel(
 
     if UNIT_POS == 0 {
         merge_finalize_staged(
-            &state_rev.to_slice(),
-            &state_fwd.to_slice(),
+            &state_rev,
+            &state_fwd,
             out,
             f * 12u32,
             use_l1,
@@ -3225,16 +3225,16 @@ pub fn find_best_splits_fused_staged_official_kernel(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_siblings_staged_official_kernel(
-    hist_a: &Array<f64>,
-    hist_b: &Array<f64>,
-    out: &mut Array<f64>,
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    hist_a: &[f64],
+    hist_b: &[f64],
+    out: &mut [f64],
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     use_l1: u32,
     min_data_in_leaf: i32,
     min_sum_hessian_in_leaf: f64,
@@ -3254,9 +3254,9 @@ pub fn find_best_splits_fused_siblings_staged_official_kernel(
     let f = CUBE_POS_X;
     let fi = f as usize;
     let is_b = CUBE_POS_Y != 0;
-    let mut sm = SharedMemory::<f64>::new(SCAN_STAGE_MAX_CELLS);
-    let mut state_rev = SharedMemory::<f64>::new(8usize);
-    let mut state_fwd = SharedMemory::<f64>::new(8usize);
+    let mut sm = Shared::<[f64]>::new_slice(SCAN_STAGE_MAX_CELLS);
+    let mut state_rev = Shared::<[f64]>::new_slice(8usize);
+    let mut state_fwd = Shared::<[f64]>::new_slice(8usize);
 
     let min_gain_shift = select(is_b, min_gain_shift_b, min_gain_shift_a);
     let sum_gradient = select(is_b, sum_gradient_b, sum_gradient_a);
@@ -3282,8 +3282,8 @@ pub fn find_best_splits_fused_siblings_staged_official_kernel(
     sync_cube();
 
     official_branch_block(
-        &sm.to_slice(),
-        &mut state_rev.to_slice_mut(),
+        &sm,
+        &mut state_rev,
         0u32,
         num_bin[fi],
         offset[fi],
@@ -3303,8 +3303,8 @@ pub fn find_best_splits_fused_siblings_staged_official_kernel(
     );
     sync_cube();
     official_branch_block(
-        &sm.to_slice(),
-        &mut state_fwd.to_slice_mut(),
+        &sm,
+        &mut state_fwd,
         1u32,
         num_bin[fi],
         offset[fi],
@@ -3327,8 +3327,8 @@ pub fn find_best_splits_fused_siblings_staged_official_kernel(
     if UNIT_POS == 0 {
         let g = select(is_b, n_feats + f, f);
         merge_finalize_staged(
-            &state_rev.to_slice(),
-            &state_fwd.to_slice(),
+            &state_rev,
+            &state_fwd,
             out,
             g * 12u32,
             use_l1,
@@ -3350,17 +3350,17 @@ pub fn find_best_splits_fused_siblings_staged_official_kernel(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_siblings_subtract_staged_official_kernel(
-    hist_smaller: &Array<f64>,
-    hist_parent: &Array<f64>,
-    larger_out: &mut Array<f64>,
-    out: &mut Array<f64>,
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    hist_smaller: &[f64],
+    hist_parent: &[f64],
+    larger_out: &mut [f64],
+    out: &mut [f64],
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     use_l1: u32,
     min_data_in_leaf: i32,
     min_sum_hessian_in_leaf: f64,
@@ -3380,9 +3380,9 @@ pub fn find_best_splits_fused_siblings_subtract_staged_official_kernel(
     let f = CUBE_POS_X;
     let fi = f as usize;
     let is_b = CUBE_POS_Y != 0;
-    let mut sm = SharedMemory::<f64>::new(SCAN_STAGE_MAX_CELLS);
-    let mut state_rev = SharedMemory::<f64>::new(8usize);
-    let mut state_fwd = SharedMemory::<f64>::new(8usize);
+    let mut sm = Shared::<[f64]>::new_slice(SCAN_STAGE_MAX_CELLS);
+    let mut state_rev = Shared::<[f64]>::new_slice(8usize);
+    let mut state_fwd = Shared::<[f64]>::new_slice(8usize);
 
     let min_gain_shift = select(is_b, min_gain_shift_b, min_gain_shift_a);
     let sum_gradient = select(is_b, sum_gradient_b, sum_gradient_a);
@@ -3410,8 +3410,8 @@ pub fn find_best_splits_fused_siblings_subtract_staged_official_kernel(
     sync_cube();
 
     official_branch_block(
-        &sm.to_slice(),
-        &mut state_rev.to_slice_mut(),
+        &sm,
+        &mut state_rev,
         0u32,
         num_bin[fi],
         offset[fi],
@@ -3431,8 +3431,8 @@ pub fn find_best_splits_fused_siblings_subtract_staged_official_kernel(
     );
     sync_cube();
     official_branch_block(
-        &sm.to_slice(),
-        &mut state_fwd.to_slice_mut(),
+        &sm,
+        &mut state_fwd,
         1u32,
         num_bin[fi],
         offset[fi],
@@ -3455,8 +3455,8 @@ pub fn find_best_splits_fused_siblings_subtract_staged_official_kernel(
     if UNIT_POS == 0 {
         let g = select(is_b, n_feats + f, f);
         merge_finalize_staged(
-            &state_rev.to_slice(),
-            &state_fwd.to_slice(),
+            &state_rev,
+            &state_fwd,
             out,
             g * 12u32,
             use_l1,
@@ -3482,17 +3482,17 @@ pub fn find_best_splits_fused_siblings_subtract_staged_official_kernel(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_siblings_subtract_staged_official_kernel_devcount(
-    hist_smaller: &Array<f64>,
-    hist_parent: &Array<f64>,
-    larger_out: &mut Array<f64>,
-    out: &mut Array<f64>,
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    hist_smaller: &[f64],
+    hist_parent: &[f64],
+    larger_out: &mut [f64],
+    out: &mut [f64],
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     use_l1: u32,
     min_data_in_leaf: i32,
     min_sum_hessian_in_leaf: f64,
@@ -3508,8 +3508,8 @@ pub fn find_best_splits_fused_siblings_subtract_staged_official_kernel_devcount(
     min_gain_shift_right: f64,
     sum_gradient_right: f64,
     sum_hessian_right: f64,
-    ranges: &Array<i32>,
-    roles: &Array<i32>,
+    ranges: &[i32],
+    roles: &[i32],
     split_slot: u32,
     parent_count: i32,
     n_feats: u32,
@@ -3518,9 +3518,9 @@ pub fn find_best_splits_fused_siblings_subtract_staged_official_kernel_devcount(
     let f = CUBE_POS_X;
     let fi = f as usize;
     let is_b = CUBE_POS_Y != 0;
-    let mut sm = SharedMemory::<f64>::new(SCAN_STAGE_MAX_CELLS);
-    let mut state_rev = SharedMemory::<f64>::new(8usize);
-    let mut state_fwd = SharedMemory::<f64>::new(8usize);
+    let mut sm = Shared::<[f64]>::new_slice(SCAN_STAGE_MAX_CELLS);
+    let mut state_rev = Shared::<[f64]>::new_slice(8usize);
+    let mut state_fwd = Shared::<[f64]>::new_slice(8usize);
 
     // A = smaller child, B = larger child (the hist buffers are physically
     // smaller/derived-larger); counts via the shared resolver (which=2/3), scalars
@@ -3562,8 +3562,8 @@ pub fn find_best_splits_fused_siblings_subtract_staged_official_kernel_devcount(
     sync_cube();
 
     official_branch_block(
-        &sm.to_slice(),
-        &mut state_rev.to_slice_mut(),
+        &sm,
+        &mut state_rev,
         0u32,
         num_bin[fi],
         offset[fi],
@@ -3583,8 +3583,8 @@ pub fn find_best_splits_fused_siblings_subtract_staged_official_kernel_devcount(
     );
     sync_cube();
     official_branch_block(
-        &sm.to_slice(),
-        &mut state_fwd.to_slice_mut(),
+        &sm,
+        &mut state_fwd,
         1u32,
         num_bin[fi],
         offset[fi],
@@ -3607,8 +3607,8 @@ pub fn find_best_splits_fused_siblings_subtract_staged_official_kernel_devcount(
     if UNIT_POS == 0 {
         let g = select(is_b, n_feats + f, f);
         merge_finalize_staged(
-            &state_rev.to_slice(),
-            &state_fwd.to_slice(),
+            &state_rev,
+            &state_fwd,
             out,
             g * 12u32,
             use_l1,
@@ -3791,10 +3791,10 @@ pub fn scan_parprefix_count_take() -> u64 {
 /// `hardware.plane_size_max` — the same block-collective plumbing P1a's
 /// [`reduce_par_enabled`] uses.
 #[cfg(feature = "gpu")]
-pub fn scan_official_enabled<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn scan_official_enabled<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
 ) -> bool {
-    let name = <R as cubecl::Runtime>::name(client);
+    let name = client.name();
     if name == "cpu" {
         return false;
     }
@@ -3967,8 +3967,8 @@ impl ScanDescHandles {
 /// # Errors
 /// The SAME per-feature V5 errors as the per-launch assembly (`na_as_missing`,
 /// `num_bin == 0`, region overflow, region beyond `buf_len`).
-pub fn upload_scan_desc<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn upload_scan_desc<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     feats: &[BatchedSplitFeature],
     real_feats: Option<&[i32]>,
     buf_len: usize,
@@ -4056,11 +4056,11 @@ pub fn upload_scan_desc<R: cubecl::Runtime>(
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn pargain_store_rev(
-    sm: &Slice<f64>,
-    cand_ag: &mut SliceMut<f64>,
-    cand_ah: &mut SliceMut<f64>,
-    cand_lc: &mut SliceMut<f64>,
-    cand_ok: &mut SliceMut<f64>,
+    sm: &[f64],
+    cand_ag: &mut [f64],
+    cand_ah: &mut [f64],
+    cand_lc: &mut [f64],
+    cand_ok: &mut [f64],
     num_bin: i32,
     offset: i32,
     default_bin: i32,
@@ -4118,11 +4118,11 @@ fn pargain_store_rev(
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn pargain_store_fwd(
-    sm: &Slice<f64>,
-    cand_ag: &mut SliceMut<f64>,
-    cand_ah: &mut SliceMut<f64>,
-    cand_lc: &mut SliceMut<f64>,
-    cand_ok: &mut SliceMut<f64>,
+    sm: &[f64],
+    cand_ag: &mut [f64],
+    cand_ah: &mut [f64],
+    cand_lc: &mut [f64],
+    cand_ok: &mut [f64],
     offset: i32,
     default_bin: i32,
     skip_default_bin: u32, // 0|1
@@ -4179,12 +4179,12 @@ fn pargain_store_fwd(
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn pargain_lane_scan(
-    cand_ag: &Slice<f64>,
-    cand_ah: &Slice<f64>,
-    cand_ok: &Slice<f64>,
-    part_gain: &mut SliceMut<f64>,
-    part_k: &mut SliceMut<f64>,
-    part_any: &mut SliceMut<f64>,
+    cand_ag: &[f64],
+    cand_ah: &[f64],
+    cand_ok: &[f64],
+    part_gain: &mut [f64],
+    part_k: &mut [f64],
+    part_any: &mut [f64],
     lane: u32, // 0..32 within the branch
     count: i32,
     acc_is_left: u32, // 1 ⇒ stored pair is the LEFT side (FWD); 0 ⇒ RIGHT (REV)
@@ -4246,13 +4246,13 @@ fn pargain_lane_scan(
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn pargain_assemble_state(
-    part_gain: &Slice<f64>,
-    part_k: &Slice<f64>,
-    part_any: &Slice<f64>,
-    cand_ag: &Slice<f64>,
-    cand_ah: &Slice<f64>,
-    cand_lc: &Slice<f64>,
-    state: &mut SliceMut<f64>,
+    part_gain: &[f64],
+    part_k: &[f64],
+    part_any: &[f64],
+    cand_ag: &[f64],
+    cand_ah: &[f64],
+    cand_lc: &[f64],
+    state: &mut [f64],
     acc_is_left: u32,
     thr_base: i32,
     thr_step: i32,
@@ -4314,15 +4314,15 @@ fn pargain_assemble_state(
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn parprefix_store_fwd(
-    sm: &Slice<f64>,
-    cand_ag: &mut SliceMut<f64>,
-    cand_ah: &mut SliceMut<f64>,
-    cand_lc: &mut SliceMut<f64>,
-    cand_ok: &mut SliceMut<f64>,
-    ct_g: &mut SliceMut<f64>,
-    ct_h: &mut SliceMut<f64>,
-    ct_c: &mut SliceMut<f64>,
-    lmin: &mut SliceMut<f64>,
+    sm: &[f64],
+    cand_ag: &mut [f64],
+    cand_ah: &mut [f64],
+    cand_lc: &mut [f64],
+    cand_ok: &mut [f64],
+    ct_g: &mut [f64],
+    ct_h: &mut [f64],
+    ct_c: &mut [f64],
+    lmin: &mut [f64],
     offset: i32,
     default_bin: i32,
     skip_default_bin: u32,
@@ -4447,15 +4447,15 @@ fn parprefix_store_fwd(
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn parprefix_store_rev(
-    sm: &Slice<f64>,
-    cand_ag: &mut SliceMut<f64>,
-    cand_ah: &mut SliceMut<f64>,
-    cand_lc: &mut SliceMut<f64>,
-    cand_ok: &mut SliceMut<f64>,
-    ct_g: &mut SliceMut<f64>,
-    ct_h: &mut SliceMut<f64>,
-    ct_c: &mut SliceMut<f64>,
-    lmin: &mut SliceMut<f64>,
+    sm: &[f64],
+    cand_ag: &mut [f64],
+    cand_ah: &mut [f64],
+    cand_lc: &mut [f64],
+    cand_ok: &mut [f64],
+    ct_g: &mut [f64],
+    ct_h: &mut [f64],
+    ct_c: &mut [f64],
+    lmin: &mut [f64],
     num_bin: i32,
     offset: i32,
     default_bin: i32,
@@ -4591,15 +4591,15 @@ fn parprefix_store_rev(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_staged_par_kernel(
-    hist: &Array<f64>,
-    out: &mut Array<f64>,
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    hist: &[f64],
+    out: &mut [f64],
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     // LEAF-LEVEL scalars (shared across the batch).
     use_l1: u32,
     min_data_in_leaf: i32,
@@ -4613,25 +4613,25 @@ pub fn find_best_splits_fused_staged_par_kernel(
 ) {
     let f = CUBE_POS_X;
     let fi = f as usize;
-    let mut sm = SharedMemory::<f64>::new(SCAN_STAGE_MAX_CELLS);
-    let mut state_rev = SharedMemory::<f64>::new(8usize);
-    let mut state_fwd = SharedMemory::<f64>::new(8usize);
+    let mut sm = Shared::<[f64]>::new_slice(SCAN_STAGE_MAX_CELLS);
+    let mut state_rev = Shared::<[f64]>::new_slice(8usize);
+    let mut state_fwd = Shared::<[f64]>::new_slice(8usize);
     // Per-branch candidate state (phase 1 → phase 2/3).
-    let mut rev_ag = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_ah = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_lc = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_ok = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ag = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ah = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_lc = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ok = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
+    let mut rev_ag = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_ah = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_lc = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_ok = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ag = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ah = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_lc = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ok = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
     // Per-lane partials (32 per branch).
-    let mut rev_pg = SharedMemory::<f64>::new(32usize);
-    let mut rev_pk = SharedMemory::<f64>::new(32usize);
-    let mut rev_pa = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pg = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pk = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pa = SharedMemory::<f64>::new(32usize);
+    let mut rev_pg = Shared::<[f64]>::new_slice(32usize);
+    let mut rev_pk = Shared::<[f64]>::new_slice(32usize);
+    let mut rev_pa = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pg = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pk = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pa = Shared::<[f64]>::new_slice(32usize);
 
     // Cooperative stage (identical to the staged kernel).
     let base = slot_off[fi] as usize;
@@ -4647,11 +4647,11 @@ pub fn find_best_splits_fused_staged_par_kernel(
     // PHASE 1: the two serial accumulation walkers, separate warps.
     if UNIT_POS == 0 {
         pargain_store_rev(
-            &sm.to_slice(),
-            &mut rev_ag.to_slice_mut(),
-            &mut rev_ah.to_slice_mut(),
-            &mut rev_lc.to_slice_mut(),
-            &mut rev_ok.to_slice_mut(),
+            &sm,
+            &mut rev_ag,
+            &mut rev_ah,
+            &mut rev_lc,
+            &mut rev_ok,
             num_bin[fi],
             offset[fi],
             default_bin[fi],
@@ -4665,11 +4665,11 @@ pub fn find_best_splits_fused_staged_par_kernel(
     }
     if UNIT_POS == 32 {
         pargain_store_fwd(
-            &sm.to_slice(),
-            &mut fwd_ag.to_slice_mut(),
-            &mut fwd_ah.to_slice_mut(),
-            &mut fwd_lc.to_slice_mut(),
-            &mut fwd_ok.to_slice_mut(),
+            &sm,
+            &mut fwd_ag,
+            &mut fwd_ah,
+            &mut fwd_lc,
+            &mut fwd_ok,
             offset[fi],
             default_bin[fi],
             skip_default_bin[fi],
@@ -4685,12 +4685,12 @@ pub fn find_best_splits_fused_staged_par_kernel(
     // PHASE 2: warp-split parallel gain scans.
     if UNIT_POS < 32 {
         pargain_lane_scan(
-            &rev_ag.to_slice(),
-            &rev_ah.to_slice(),
-            &rev_ok.to_slice(),
-            &mut rev_pg.to_slice_mut(),
-            &mut rev_pk.to_slice_mut(),
-            &mut rev_pa.to_slice_mut(),
+            &rev_ag,
+            &rev_ah,
+            &rev_ok,
+            &mut rev_pg,
+            &mut rev_pk,
+            &mut rev_pa,
             UNIT_POS,
             rev_count[fi],
             0u32,
@@ -4703,12 +4703,12 @@ pub fn find_best_splits_fused_staged_par_kernel(
         );
     } else {
         pargain_lane_scan(
-            &fwd_ag.to_slice(),
-            &fwd_ah.to_slice(),
-            &fwd_ok.to_slice(),
-            &mut fwd_pg.to_slice_mut(),
-            &mut fwd_pk.to_slice_mut(),
-            &mut fwd_pa.to_slice_mut(),
+            &fwd_ag,
+            &fwd_ah,
+            &fwd_ok,
+            &mut fwd_pg,
+            &mut fwd_pk,
+            &mut fwd_pa,
             UNIT_POS - 32,
             fwd_count[fi],
             1u32,
@@ -4725,13 +4725,13 @@ pub fn find_best_splits_fused_staged_par_kernel(
     // PHASE 3: per-branch partial reduction + state assembly, separate warps.
     if UNIT_POS == 0 {
         pargain_assemble_state(
-            &rev_pg.to_slice(),
-            &rev_pk.to_slice(),
-            &rev_pa.to_slice(),
-            &rev_ag.to_slice(),
-            &rev_ah.to_slice(),
-            &rev_lc.to_slice(),
-            &mut state_rev.to_slice_mut(),
+            &rev_pg,
+            &rev_pk,
+            &rev_pa,
+            &rev_ag,
+            &rev_ah,
+            &rev_lc,
+            &mut state_rev,
             0u32,
             num_bin[fi] - 2,
             -1i32,
@@ -4741,13 +4741,13 @@ pub fn find_best_splits_fused_staged_par_kernel(
     }
     if UNIT_POS == 32 {
         pargain_assemble_state(
-            &fwd_pg.to_slice(),
-            &fwd_pk.to_slice(),
-            &fwd_pa.to_slice(),
-            &fwd_ag.to_slice(),
-            &fwd_ah.to_slice(),
-            &fwd_lc.to_slice(),
-            &mut state_fwd.to_slice_mut(),
+            &fwd_pg,
+            &fwd_pk,
+            &fwd_pa,
+            &fwd_ag,
+            &fwd_ah,
+            &fwd_lc,
+            &mut state_fwd,
             1u32,
             offset[fi],
             1i32,
@@ -4759,8 +4759,8 @@ pub fn find_best_splits_fused_staged_par_kernel(
 
     if UNIT_POS == 0 {
         merge_finalize_staged(
-            &state_rev.to_slice(),
-            &state_fwd.to_slice(),
+            &state_rev,
+            &state_fwd,
             out,
             f * 12u32,
             use_l1,
@@ -4781,17 +4781,17 @@ pub fn find_best_splits_fused_staged_par_kernel(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_siblings_staged_par_kernel(
-    hist_a: &Array<f64>,
-    hist_b: &Array<f64>,
-    out: &mut Array<f64>,
+    hist_a: &[f64],
+    hist_b: &[f64],
+    out: &mut [f64],
     // SHARED per-feature params (length n; both siblings share the dataset layout).
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     // SHARED cfg scalars.
     use_l1: u32,
     min_data_in_leaf: i32,
@@ -4813,23 +4813,23 @@ pub fn find_best_splits_fused_siblings_staged_par_kernel(
     let f = CUBE_POS_X;
     let fi = f as usize;
     let is_b = CUBE_POS_Y != 0;
-    let mut sm = SharedMemory::<f64>::new(SCAN_STAGE_MAX_CELLS);
-    let mut state_rev = SharedMemory::<f64>::new(8usize);
-    let mut state_fwd = SharedMemory::<f64>::new(8usize);
-    let mut rev_ag = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_ah = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_lc = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_ok = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ag = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ah = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_lc = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ok = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_pg = SharedMemory::<f64>::new(32usize);
-    let mut rev_pk = SharedMemory::<f64>::new(32usize);
-    let mut rev_pa = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pg = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pk = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pa = SharedMemory::<f64>::new(32usize);
+    let mut sm = Shared::<[f64]>::new_slice(SCAN_STAGE_MAX_CELLS);
+    let mut state_rev = Shared::<[f64]>::new_slice(8usize);
+    let mut state_fwd = Shared::<[f64]>::new_slice(8usize);
+    let mut rev_ag = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_ah = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_lc = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_ok = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ag = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ah = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_lc = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ok = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_pg = Shared::<[f64]>::new_slice(32usize);
+    let mut rev_pk = Shared::<[f64]>::new_slice(32usize);
+    let mut rev_pa = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pg = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pk = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pa = Shared::<[f64]>::new_slice(32usize);
 
     // Select this cube's sibling scalars (an Array ref cannot be `select`ed, so
     // the stage loop below branches on the sibling instead).
@@ -4859,11 +4859,11 @@ pub fn find_best_splits_fused_siblings_staged_par_kernel(
 
     if UNIT_POS == 0 {
         pargain_store_rev(
-            &sm.to_slice(),
-            &mut rev_ag.to_slice_mut(),
-            &mut rev_ah.to_slice_mut(),
-            &mut rev_lc.to_slice_mut(),
-            &mut rev_ok.to_slice_mut(),
+            &sm,
+            &mut rev_ag,
+            &mut rev_ah,
+            &mut rev_lc,
+            &mut rev_ok,
             num_bin[fi],
             offset[fi],
             default_bin[fi],
@@ -4877,11 +4877,11 @@ pub fn find_best_splits_fused_siblings_staged_par_kernel(
     }
     if UNIT_POS == 32 {
         pargain_store_fwd(
-            &sm.to_slice(),
-            &mut fwd_ag.to_slice_mut(),
-            &mut fwd_ah.to_slice_mut(),
-            &mut fwd_lc.to_slice_mut(),
-            &mut fwd_ok.to_slice_mut(),
+            &sm,
+            &mut fwd_ag,
+            &mut fwd_ah,
+            &mut fwd_lc,
+            &mut fwd_ok,
             offset[fi],
             default_bin[fi],
             skip_default_bin[fi],
@@ -4896,12 +4896,12 @@ pub fn find_best_splits_fused_siblings_staged_par_kernel(
 
     if UNIT_POS < 32 {
         pargain_lane_scan(
-            &rev_ag.to_slice(),
-            &rev_ah.to_slice(),
-            &rev_ok.to_slice(),
-            &mut rev_pg.to_slice_mut(),
-            &mut rev_pk.to_slice_mut(),
-            &mut rev_pa.to_slice_mut(),
+            &rev_ag,
+            &rev_ah,
+            &rev_ok,
+            &mut rev_pg,
+            &mut rev_pk,
+            &mut rev_pa,
             UNIT_POS,
             rev_count[fi],
             0u32,
@@ -4914,12 +4914,12 @@ pub fn find_best_splits_fused_siblings_staged_par_kernel(
         );
     } else {
         pargain_lane_scan(
-            &fwd_ag.to_slice(),
-            &fwd_ah.to_slice(),
-            &fwd_ok.to_slice(),
-            &mut fwd_pg.to_slice_mut(),
-            &mut fwd_pk.to_slice_mut(),
-            &mut fwd_pa.to_slice_mut(),
+            &fwd_ag,
+            &fwd_ah,
+            &fwd_ok,
+            &mut fwd_pg,
+            &mut fwd_pk,
+            &mut fwd_pa,
             UNIT_POS - 32,
             fwd_count[fi],
             1u32,
@@ -4935,13 +4935,13 @@ pub fn find_best_splits_fused_siblings_staged_par_kernel(
 
     if UNIT_POS == 0 {
         pargain_assemble_state(
-            &rev_pg.to_slice(),
-            &rev_pk.to_slice(),
-            &rev_pa.to_slice(),
-            &rev_ag.to_slice(),
-            &rev_ah.to_slice(),
-            &rev_lc.to_slice(),
-            &mut state_rev.to_slice_mut(),
+            &rev_pg,
+            &rev_pk,
+            &rev_pa,
+            &rev_ag,
+            &rev_ah,
+            &rev_lc,
+            &mut state_rev,
             0u32,
             num_bin[fi] - 2,
             -1i32,
@@ -4951,13 +4951,13 @@ pub fn find_best_splits_fused_siblings_staged_par_kernel(
     }
     if UNIT_POS == 32 {
         pargain_assemble_state(
-            &fwd_pg.to_slice(),
-            &fwd_pk.to_slice(),
-            &fwd_pa.to_slice(),
-            &fwd_ag.to_slice(),
-            &fwd_ah.to_slice(),
-            &fwd_lc.to_slice(),
-            &mut state_fwd.to_slice_mut(),
+            &fwd_pg,
+            &fwd_pk,
+            &fwd_pa,
+            &fwd_ag,
+            &fwd_ah,
+            &fwd_lc,
+            &mut state_fwd,
             1u32,
             offset[fi],
             1i32,
@@ -4970,8 +4970,8 @@ pub fn find_best_splits_fused_siblings_staged_par_kernel(
     if UNIT_POS == 0 {
         let g = select(is_b, n_feats + f, f);
         merge_finalize_staged(
-            &state_rev.to_slice(),
-            &state_fwd.to_slice(),
+            &state_rev,
+            &state_fwd,
             out,
             g * 12u32,
             use_l1,
@@ -4992,16 +4992,16 @@ pub fn find_best_splits_fused_siblings_staged_par_kernel(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_siblings_staged_parprefix_kernel(
-    hist_a: &Array<f64>,
-    hist_b: &Array<f64>,
-    out: &mut Array<f64>,
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    hist_a: &[f64],
+    hist_b: &[f64],
+    out: &mut [f64],
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     use_l1: u32,
     min_data_in_leaf: i32,
     min_sum_hessian_in_leaf: f64,
@@ -5020,27 +5020,27 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel(
     let f = CUBE_POS_X;
     let fi = f as usize;
     let is_b = CUBE_POS_Y != 0;
-    let mut sm = SharedMemory::<f64>::new(SCAN_STAGE_MAX_CELLS);
-    let mut state_rev = SharedMemory::<f64>::new(8usize);
-    let mut state_fwd = SharedMemory::<f64>::new(8usize);
-    let mut rev_ag = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_ah = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_lc = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_ok = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ag = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ah = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_lc = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ok = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_pg = SharedMemory::<f64>::new(32usize);
-    let mut rev_pk = SharedMemory::<f64>::new(32usize);
-    let mut rev_pa = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pg = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pk = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pa = SharedMemory::<f64>::new(32usize);
-    let mut ct_g = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut ct_h = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut ct_c = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut lmin = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
+    let mut sm = Shared::<[f64]>::new_slice(SCAN_STAGE_MAX_CELLS);
+    let mut state_rev = Shared::<[f64]>::new_slice(8usize);
+    let mut state_fwd = Shared::<[f64]>::new_slice(8usize);
+    let mut rev_ag = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_ah = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_lc = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_ok = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ag = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ah = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_lc = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ok = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_pg = Shared::<[f64]>::new_slice(32usize);
+    let mut rev_pk = Shared::<[f64]>::new_slice(32usize);
+    let mut rev_pa = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pg = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pk = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pa = Shared::<[f64]>::new_slice(32usize);
+    let mut ct_g = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut ct_h = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut ct_c = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut lmin = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
 
     let min_gain_shift = select(is_b, min_gain_shift_b, min_gain_shift_a);
     let sum_gradient = select(is_b, sum_gradient_b, sum_gradient_a);
@@ -5067,15 +5067,15 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel(
 
     // PHASE 1: all-lanes parallel prefix, rev then fwd.
     parprefix_store_rev(
-        &sm.to_slice(),
-        &mut rev_ag.to_slice_mut(),
-        &mut rev_ah.to_slice_mut(),
-        &mut rev_lc.to_slice_mut(),
-        &mut rev_ok.to_slice_mut(),
-        &mut ct_g.to_slice_mut(),
-        &mut ct_h.to_slice_mut(),
-        &mut ct_c.to_slice_mut(),
-        &mut lmin.to_slice_mut(),
+        &sm,
+        &mut rev_ag,
+        &mut rev_ah,
+        &mut rev_lc,
+        &mut rev_ok,
+        &mut ct_g,
+        &mut ct_h,
+        &mut ct_c,
+        &mut lmin,
         num_bin[fi],
         offset[fi],
         default_bin[fi],
@@ -5088,15 +5088,15 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel(
     );
     sync_cube();
     parprefix_store_fwd(
-        &sm.to_slice(),
-        &mut fwd_ag.to_slice_mut(),
-        &mut fwd_ah.to_slice_mut(),
-        &mut fwd_lc.to_slice_mut(),
-        &mut fwd_ok.to_slice_mut(),
-        &mut ct_g.to_slice_mut(),
-        &mut ct_h.to_slice_mut(),
-        &mut ct_c.to_slice_mut(),
-        &mut lmin.to_slice_mut(),
+        &sm,
+        &mut fwd_ag,
+        &mut fwd_ah,
+        &mut fwd_lc,
+        &mut fwd_ok,
+        &mut ct_g,
+        &mut ct_h,
+        &mut ct_c,
+        &mut lmin,
         offset[fi],
         default_bin[fi],
         skip_default_bin[fi],
@@ -5110,12 +5110,12 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel(
 
     if UNIT_POS < 32 {
         pargain_lane_scan(
-            &rev_ag.to_slice(),
-            &rev_ah.to_slice(),
-            &rev_ok.to_slice(),
-            &mut rev_pg.to_slice_mut(),
-            &mut rev_pk.to_slice_mut(),
-            &mut rev_pa.to_slice_mut(),
+            &rev_ag,
+            &rev_ah,
+            &rev_ok,
+            &mut rev_pg,
+            &mut rev_pk,
+            &mut rev_pa,
             UNIT_POS,
             rev_count[fi],
             0u32,
@@ -5128,12 +5128,12 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel(
         );
     } else {
         pargain_lane_scan(
-            &fwd_ag.to_slice(),
-            &fwd_ah.to_slice(),
-            &fwd_ok.to_slice(),
-            &mut fwd_pg.to_slice_mut(),
-            &mut fwd_pk.to_slice_mut(),
-            &mut fwd_pa.to_slice_mut(),
+            &fwd_ag,
+            &fwd_ah,
+            &fwd_ok,
+            &mut fwd_pg,
+            &mut fwd_pk,
+            &mut fwd_pa,
             UNIT_POS - 32,
             fwd_count[fi],
             1u32,
@@ -5149,13 +5149,13 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel(
 
     if UNIT_POS == 0 {
         pargain_assemble_state(
-            &rev_pg.to_slice(),
-            &rev_pk.to_slice(),
-            &rev_pa.to_slice(),
-            &rev_ag.to_slice(),
-            &rev_ah.to_slice(),
-            &rev_lc.to_slice(),
-            &mut state_rev.to_slice_mut(),
+            &rev_pg,
+            &rev_pk,
+            &rev_pa,
+            &rev_ag,
+            &rev_ah,
+            &rev_lc,
+            &mut state_rev,
             0u32,
             num_bin[fi] - 2,
             -1i32,
@@ -5165,13 +5165,13 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel(
     }
     if UNIT_POS == 32 {
         pargain_assemble_state(
-            &fwd_pg.to_slice(),
-            &fwd_pk.to_slice(),
-            &fwd_pa.to_slice(),
-            &fwd_ag.to_slice(),
-            &fwd_ah.to_slice(),
-            &fwd_lc.to_slice(),
-            &mut state_fwd.to_slice_mut(),
+            &fwd_pg,
+            &fwd_pk,
+            &fwd_pa,
+            &fwd_ag,
+            &fwd_ah,
+            &fwd_lc,
+            &mut state_fwd,
             1u32,
             offset[fi],
             1i32,
@@ -5184,8 +5184,8 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel(
     if UNIT_POS == 0 {
         let g = select(is_b, n_feats + f, f);
         merge_finalize_staged(
-            &state_rev.to_slice(),
-            &state_fwd.to_slice(),
+            &state_rev,
+            &state_fwd,
             out,
             g * 12u32,
             use_l1,
@@ -5209,16 +5209,16 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_siblings_staged_parprefix_kernel_devcount(
-    hist_a: &Array<f64>,
-    hist_b: &Array<f64>,
-    out: &mut Array<f64>,
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    default_bin: &Array<i32>,
-    skip_default_bin: &Array<u32>,
-    rev_count: &Array<i32>,
-    fwd_count: &Array<i32>,
+    hist_a: &[f64],
+    hist_b: &[f64],
+    out: &mut [f64],
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    default_bin: &[i32],
+    skip_default_bin: &[u32],
+    rev_count: &[i32],
+    fwd_count: &[i32],
     use_l1: u32,
     min_data_in_leaf: i32,
     min_sum_hessian_in_leaf: f64,
@@ -5231,8 +5231,8 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel_devcount(
     sum_gradient_b: f64,
     sum_hessian_b: f64,
     // DEVICE `num_data` source (SPEC-DRGL-13) — REPLACES host num_data_a/num_data_b.
-    ranges: &Array<i32>,
-    roles: &Array<i32>,
+    ranges: &[i32],
+    roles: &[i32],
     split_slot: u32,
     which_a: u32,
     which_b: u32,
@@ -5242,27 +5242,27 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel_devcount(
     let f = CUBE_POS_X;
     let fi = f as usize;
     let is_b = CUBE_POS_Y != 0;
-    let mut sm = SharedMemory::<f64>::new(SCAN_STAGE_MAX_CELLS);
-    let mut state_rev = SharedMemory::<f64>::new(8usize);
-    let mut state_fwd = SharedMemory::<f64>::new(8usize);
-    let mut rev_ag = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_ah = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_lc = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_ok = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ag = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ah = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_lc = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut fwd_ok = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut rev_pg = SharedMemory::<f64>::new(32usize);
-    let mut rev_pk = SharedMemory::<f64>::new(32usize);
-    let mut rev_pa = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pg = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pk = SharedMemory::<f64>::new(32usize);
-    let mut fwd_pa = SharedMemory::<f64>::new(32usize);
-    let mut ct_g = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut ct_h = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut ct_c = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
-    let mut lmin = SharedMemory::<f64>::new(PARGAIN_MAX_CAND);
+    let mut sm = Shared::<[f64]>::new_slice(SCAN_STAGE_MAX_CELLS);
+    let mut state_rev = Shared::<[f64]>::new_slice(8usize);
+    let mut state_fwd = Shared::<[f64]>::new_slice(8usize);
+    let mut rev_ag = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_ah = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_lc = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_ok = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ag = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ah = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_lc = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut fwd_ok = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut rev_pg = Shared::<[f64]>::new_slice(32usize);
+    let mut rev_pk = Shared::<[f64]>::new_slice(32usize);
+    let mut rev_pa = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pg = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pk = Shared::<[f64]>::new_slice(32usize);
+    let mut fwd_pa = Shared::<[f64]>::new_slice(32usize);
+    let mut ct_g = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut ct_h = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut ct_c = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
+    let mut lmin = Shared::<[f64]>::new_slice(PARGAIN_MAX_CAND);
 
     // Resolve BOTH children's num_data ON DEVICE per the caller's which_a/which_b.
     let num_data_a = resolve_child_num_data(ranges, roles, split_slot, which_a, parent_count);
@@ -5293,15 +5293,15 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel_devcount(
 
     // PHASE 1: all-lanes parallel prefix, rev then fwd.
     parprefix_store_rev(
-        &sm.to_slice(),
-        &mut rev_ag.to_slice_mut(),
-        &mut rev_ah.to_slice_mut(),
-        &mut rev_lc.to_slice_mut(),
-        &mut rev_ok.to_slice_mut(),
-        &mut ct_g.to_slice_mut(),
-        &mut ct_h.to_slice_mut(),
-        &mut ct_c.to_slice_mut(),
-        &mut lmin.to_slice_mut(),
+        &sm,
+        &mut rev_ag,
+        &mut rev_ah,
+        &mut rev_lc,
+        &mut rev_ok,
+        &mut ct_g,
+        &mut ct_h,
+        &mut ct_c,
+        &mut lmin,
         num_bin[fi],
         offset[fi],
         default_bin[fi],
@@ -5314,15 +5314,15 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel_devcount(
     );
     sync_cube();
     parprefix_store_fwd(
-        &sm.to_slice(),
-        &mut fwd_ag.to_slice_mut(),
-        &mut fwd_ah.to_slice_mut(),
-        &mut fwd_lc.to_slice_mut(),
-        &mut fwd_ok.to_slice_mut(),
-        &mut ct_g.to_slice_mut(),
-        &mut ct_h.to_slice_mut(),
-        &mut ct_c.to_slice_mut(),
-        &mut lmin.to_slice_mut(),
+        &sm,
+        &mut fwd_ag,
+        &mut fwd_ah,
+        &mut fwd_lc,
+        &mut fwd_ok,
+        &mut ct_g,
+        &mut ct_h,
+        &mut ct_c,
+        &mut lmin,
         offset[fi],
         default_bin[fi],
         skip_default_bin[fi],
@@ -5336,12 +5336,12 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel_devcount(
 
     if UNIT_POS < 32 {
         pargain_lane_scan(
-            &rev_ag.to_slice(),
-            &rev_ah.to_slice(),
-            &rev_ok.to_slice(),
-            &mut rev_pg.to_slice_mut(),
-            &mut rev_pk.to_slice_mut(),
-            &mut rev_pa.to_slice_mut(),
+            &rev_ag,
+            &rev_ah,
+            &rev_ok,
+            &mut rev_pg,
+            &mut rev_pk,
+            &mut rev_pa,
             UNIT_POS,
             rev_count[fi],
             0u32,
@@ -5354,12 +5354,12 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel_devcount(
         );
     } else {
         pargain_lane_scan(
-            &fwd_ag.to_slice(),
-            &fwd_ah.to_slice(),
-            &fwd_ok.to_slice(),
-            &mut fwd_pg.to_slice_mut(),
-            &mut fwd_pk.to_slice_mut(),
-            &mut fwd_pa.to_slice_mut(),
+            &fwd_ag,
+            &fwd_ah,
+            &fwd_ok,
+            &mut fwd_pg,
+            &mut fwd_pk,
+            &mut fwd_pa,
             UNIT_POS - 32,
             fwd_count[fi],
             1u32,
@@ -5375,13 +5375,13 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel_devcount(
 
     if UNIT_POS == 0 {
         pargain_assemble_state(
-            &rev_pg.to_slice(),
-            &rev_pk.to_slice(),
-            &rev_pa.to_slice(),
-            &rev_ag.to_slice(),
-            &rev_ah.to_slice(),
-            &rev_lc.to_slice(),
-            &mut state_rev.to_slice_mut(),
+            &rev_pg,
+            &rev_pk,
+            &rev_pa,
+            &rev_ag,
+            &rev_ah,
+            &rev_lc,
+            &mut state_rev,
             0u32,
             num_bin[fi] - 2,
             -1i32,
@@ -5391,13 +5391,13 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel_devcount(
     }
     if UNIT_POS == 32 {
         pargain_assemble_state(
-            &fwd_pg.to_slice(),
-            &fwd_pk.to_slice(),
-            &fwd_pa.to_slice(),
-            &fwd_ag.to_slice(),
-            &fwd_ah.to_slice(),
-            &fwd_lc.to_slice(),
-            &mut state_fwd.to_slice_mut(),
+            &fwd_pg,
+            &fwd_pk,
+            &fwd_pa,
+            &fwd_ag,
+            &fwd_ah,
+            &fwd_lc,
+            &mut state_fwd,
             1u32,
             offset[fi],
             1i32,
@@ -5410,8 +5410,8 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel_devcount(
     if UNIT_POS == 0 {
         let g = select(is_b, n_feats + f, f);
         merge_finalize_staged(
-            &state_rev.to_slice(),
-            &state_fwd.to_slice(),
+            &state_rev,
+            &state_fwd,
             out,
             g * 12u32,
             use_l1,
@@ -5437,8 +5437,8 @@ pub fn find_best_splits_fused_siblings_staged_parprefix_kernel_devcount(
 /// contract.
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-unsafe fn launch_staged_single_scan<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+unsafe fn launch_staged_single_scan<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     n: usize,
     hist: cubecl::server::Handle,
     buf_len: usize,
@@ -5465,15 +5465,15 @@ unsafe fn launch_staged_single_scan<R: cubecl::Runtime>(
                     client,
                     CubeCount::Static(n as u32, 1, 1),
                     CubeDim::new_1d(SCAN_STAGED_CUBE_DIM),
-                    ArrayArg::from_raw_parts(hist.clone(), buf_len),
-                    ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                    ArrayArg::from_raw_parts(h_slot.clone(), n),
-                    ArrayArg::from_raw_parts(h_numbin.clone(), n),
-                    ArrayArg::from_raw_parts(h_offset.clone(), n),
-                    ArrayArg::from_raw_parts(h_defbin.clone(), n),
-                    ArrayArg::from_raw_parts(h_skip.clone(), n),
-                    ArrayArg::from_raw_parts(h_rev.clone(), n),
-                    ArrayArg::from_raw_parts(h_fwd.clone(), n),
+                    BufferArg::from_raw_parts(hist.clone(), buf_len),
+                    BufferArg::from_raw_parts(h_out.clone(), out_len),
+                    BufferArg::from_raw_parts(h_slot.clone(), n),
+                    BufferArg::from_raw_parts(h_numbin.clone(), n),
+                    BufferArg::from_raw_parts(h_offset.clone(), n),
+                    BufferArg::from_raw_parts(h_defbin.clone(), n),
+                    BufferArg::from_raw_parts(h_skip.clone(), n),
+                    BufferArg::from_raw_parts(h_rev.clone(), n),
+                    BufferArg::from_raw_parts(h_fwd.clone(), n),
                     if use_l1 { 1u32 } else { 0u32 },
                     cfg.min_data_in_leaf,
                     cfg.min_sum_hessian_in_leaf,
@@ -5497,15 +5497,15 @@ unsafe fn launch_staged_single_scan<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(n as u32, 1, 1),
                 CubeDim::new_1d(SCAN_OFFICIAL_CUBE_DIM),
-                ArrayArg::from_raw_parts(hist.clone(), buf_len),
-                ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                ArrayArg::from_raw_parts(h_slot.clone(), n),
-                ArrayArg::from_raw_parts(h_numbin.clone(), n),
-                ArrayArg::from_raw_parts(h_offset.clone(), n),
-                ArrayArg::from_raw_parts(h_defbin.clone(), n),
-                ArrayArg::from_raw_parts(h_skip.clone(), n),
-                ArrayArg::from_raw_parts(h_rev.clone(), n),
-                ArrayArg::from_raw_parts(h_fwd.clone(), n),
+                BufferArg::from_raw_parts(hist.clone(), buf_len),
+                BufferArg::from_raw_parts(h_out.clone(), out_len),
+                BufferArg::from_raw_parts(h_slot.clone(), n),
+                BufferArg::from_raw_parts(h_numbin.clone(), n),
+                BufferArg::from_raw_parts(h_offset.clone(), n),
+                BufferArg::from_raw_parts(h_defbin.clone(), n),
+                BufferArg::from_raw_parts(h_skip.clone(), n),
+                BufferArg::from_raw_parts(h_rev.clone(), n),
+                BufferArg::from_raw_parts(h_fwd.clone(), n),
                 if use_l1 { 1u32 } else { 0u32 },
                 cfg.min_data_in_leaf,
                 cfg.min_sum_hessian_in_leaf,
@@ -5518,12 +5518,12 @@ unsafe fn launch_staged_single_scan<R: cubecl::Runtime>(
                 plane_dim,
             );
         }
-    } else if scan_parprefix_enabled(<R as cubecl::Runtime>::name(client))
+    } else if scan_parprefix_enabled(client.name())
         && scan_variants_applicable(cfg)
     {
         SCAN_PARPREFIX_CNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         launch_with!(find_best_splits_fused_staged_parprefix_kernel);
-    } else if scan_pargain_enabled(<R as cubecl::Runtime>::name(client))
+    } else if scan_pargain_enabled(client.name())
         && scan_variants_applicable(cfg)
     {
         SCAN_PARGAIN_CNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -5542,8 +5542,8 @@ unsafe fn launch_staged_single_scan<R: cubecl::Runtime>(
 /// `CUBE_POS_Y < 2` no-guard contract.
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-unsafe fn launch_staged_siblings_scan<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+unsafe fn launch_staged_siblings_scan<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     n: usize,
     hist_a: cubecl::server::Handle,
     hist_b: cubecl::server::Handle,
@@ -5569,16 +5569,16 @@ unsafe fn launch_staged_siblings_scan<R: cubecl::Runtime>(
                     client,
                     CubeCount::Static(n as u32, 2, 1),
                     CubeDim::new_1d(SCAN_STAGED_CUBE_DIM),
-                    ArrayArg::from_raw_parts(hist_a.clone(), buf_len),
-                    ArrayArg::from_raw_parts(hist_b.clone(), buf_len),
-                    ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                    ArrayArg::from_raw_parts(h_slot.clone(), n),
-                    ArrayArg::from_raw_parts(h_numbin.clone(), n),
-                    ArrayArg::from_raw_parts(h_offset.clone(), n),
-                    ArrayArg::from_raw_parts(h_defbin.clone(), n),
-                    ArrayArg::from_raw_parts(h_skip.clone(), n),
-                    ArrayArg::from_raw_parts(h_rev.clone(), n),
-                    ArrayArg::from_raw_parts(h_fwd.clone(), n),
+                    BufferArg::from_raw_parts(hist_a.clone(), buf_len),
+                    BufferArg::from_raw_parts(hist_b.clone(), buf_len),
+                    BufferArg::from_raw_parts(h_out.clone(), out_len),
+                    BufferArg::from_raw_parts(h_slot.clone(), n),
+                    BufferArg::from_raw_parts(h_numbin.clone(), n),
+                    BufferArg::from_raw_parts(h_offset.clone(), n),
+                    BufferArg::from_raw_parts(h_defbin.clone(), n),
+                    BufferArg::from_raw_parts(h_skip.clone(), n),
+                    BufferArg::from_raw_parts(h_rev.clone(), n),
+                    BufferArg::from_raw_parts(h_fwd.clone(), n),
                     if use_l1 { 1u32 } else { 0u32 },
                     cfg.min_data_in_leaf,
                     cfg.min_sum_hessian_in_leaf,
@@ -5605,16 +5605,16 @@ unsafe fn launch_staged_siblings_scan<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(n as u32, 2, 1),
                 CubeDim::new_1d(SCAN_OFFICIAL_CUBE_DIM),
-                ArrayArg::from_raw_parts(hist_a.clone(), buf_len),
-                ArrayArg::from_raw_parts(hist_b.clone(), buf_len),
-                ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                ArrayArg::from_raw_parts(h_slot.clone(), n),
-                ArrayArg::from_raw_parts(h_numbin.clone(), n),
-                ArrayArg::from_raw_parts(h_offset.clone(), n),
-                ArrayArg::from_raw_parts(h_defbin.clone(), n),
-                ArrayArg::from_raw_parts(h_skip.clone(), n),
-                ArrayArg::from_raw_parts(h_rev.clone(), n),
-                ArrayArg::from_raw_parts(h_fwd.clone(), n),
+                BufferArg::from_raw_parts(hist_a.clone(), buf_len),
+                BufferArg::from_raw_parts(hist_b.clone(), buf_len),
+                BufferArg::from_raw_parts(h_out.clone(), out_len),
+                BufferArg::from_raw_parts(h_slot.clone(), n),
+                BufferArg::from_raw_parts(h_numbin.clone(), n),
+                BufferArg::from_raw_parts(h_offset.clone(), n),
+                BufferArg::from_raw_parts(h_defbin.clone(), n),
+                BufferArg::from_raw_parts(h_skip.clone(), n),
+                BufferArg::from_raw_parts(h_rev.clone(), n),
+                BufferArg::from_raw_parts(h_fwd.clone(), n),
                 if use_l1 { 1u32 } else { 0u32 },
                 cfg.min_data_in_leaf,
                 cfg.min_sum_hessian_in_leaf,
@@ -5632,12 +5632,12 @@ unsafe fn launch_staged_siblings_scan<R: cubecl::Runtime>(
                 plane_dim,
             );
         }
-    } else if scan_parprefix_enabled(<R as cubecl::Runtime>::name(client))
+    } else if scan_parprefix_enabled(client.name())
         && scan_variants_applicable(cfg)
     {
         SCAN_PARPREFIX_CNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         launch_with!(find_best_splits_fused_siblings_staged_parprefix_kernel);
-    } else if scan_pargain_enabled(<R as cubecl::Runtime>::name(client))
+    } else if scan_pargain_enabled(client.name())
         && scan_variants_applicable(cfg)
     {
         SCAN_PARGAIN_CNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -5669,8 +5669,8 @@ unsafe fn launch_staged_siblings_scan<R: cubecl::Runtime>(
 /// # Errors
 /// As above; propagates length / scope / deferred-branch typed errors.
 #[allow(clippy::too_many_arguments)]
-pub fn find_best_splits_batched_fused_f64_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn find_best_splits_batched_fused_f64_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     buf: &[f64],
     feats: &[BatchedSplitFeature],
     cfg: &GainConfig,
@@ -5706,8 +5706,8 @@ pub fn find_best_splits_batched_fused_f64_on<R: cubecl::Runtime>(
 /// parity test) can feed a raw Handle to
 /// [`find_best_splits_batched_fused_f64_from_handle_on`] without naming `cubecl`
 /// types. `as_bytes` is the same `CubeElement` call the kernel launchers use.
-pub fn upload_f64_buffer<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn upload_f64_buffer<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     buf: &[f64],
 ) -> cubecl::server::Handle {
     client.create_from_slice(f64::as_bytes(buf))
@@ -5718,8 +5718,8 @@ pub fn upload_f64_buffer<R: cubecl::Runtime>(
 /// a resident histogram Handle without naming `cubecl` types. `len` is the cell
 /// count the Handle describes. `read_one_unchecked` is the same readback the kernel
 /// launchers use.
-pub fn read_f64_handle<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn read_f64_handle<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     handle: cubecl::server::Handle,
     len: usize,
 ) -> Vec<f64> {
@@ -5750,8 +5750,8 @@ pub fn read_f64_handle<R: cubecl::Runtime>(
 /// As [`find_best_splits_batched_fused_f64_on`] (length / scope / deferred-branch
 /// typed errors).
 #[allow(clippy::too_many_arguments)]
-pub fn find_best_splits_batched_fused_f64_from_handle_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn find_best_splits_batched_fused_f64_from_handle_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     hist_handle: cubecl::server::Handle,
     buf_len: usize,
     feats: &[BatchedSplitFeature],
@@ -5840,8 +5840,8 @@ pub(crate) enum SiblingNumDataSrc {
 /// As [`find_best_splits_batched_fused_f64_from_handle_on`]; plus a typed error if a
 /// non-GPU build reaches the device path.
 #[allow(clippy::too_many_arguments)]
-pub fn find_best_splits_batched_fused_f64_devcount_from_handle_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn find_best_splits_batched_fused_f64_devcount_from_handle_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     hist_handle: cubecl::server::Handle,
     buf_len: usize,
     feats: &[BatchedSplitFeature],
@@ -5886,8 +5886,8 @@ pub fn find_best_splits_batched_fused_f64_devcount_from_handle_on<R: cubecl::Run
 /// # Errors
 /// As [`find_best_splits_batched_fused_f64_on`].
 #[allow(clippy::too_many_arguments)]
-fn find_best_splits_fused_inner<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn find_best_splits_fused_inner<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     hist_handle: cubecl::server::Handle,
     buf_len: usize,
     feats: &[BatchedSplitFeature],
@@ -6072,7 +6072,7 @@ fn find_best_splits_fused_inner<R: cubecl::Runtime>(
     let staged = !is_device
         && scan_staged_enabled()
         && scan_variants_applicable(cfg)
-        && <R as cubecl::Runtime>::name(client) != "cpu"
+        && client.name() != "cpu"
         && num_bin_a.iter().all(|&nb| (nb as usize) * 2 <= SCAN_STAGE_MAX_CELLS);
     #[cfg(not(feature = "gpu"))]
     let staged = false;
@@ -6117,10 +6117,10 @@ fn find_best_splits_fused_inner<R: cubecl::Runtime>(
     // the legacy devcount twin (below) only when parprefix is off (a non-default config).
     #[cfg(feature = "gpu")]
     let device_parprefix = is_device
-        && <R as cubecl::Runtime>::name(client) != "cpu"
+        && client.name() != "cpu"
         && scan_staged_enabled()
         && scan_variants_applicable(cfg)
-        && scan_parprefix_enabled(<R as cubecl::Runtime>::name(client))
+        && scan_parprefix_enabled(client.name())
         && num_bin_a.iter().all(|&nb| (nb as usize) * 2 <= SCAN_STAGE_MAX_CELLS);
     #[cfg(not(feature = "gpu"))]
     let device_parprefix = false;
@@ -6146,15 +6146,15 @@ fn find_best_splits_fused_inner<R: cubecl::Runtime>(
                     client,
                     CubeCount::Static(n as u32, 1, 1),
                     CubeDim::new_1d(SCAN_STAGED_CUBE_DIM),
-                    ArrayArg::from_raw_parts(h_hist.clone(), buf_len),
-                    ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                    ArrayArg::from_raw_parts(h_slot.clone(), n),
-                    ArrayArg::from_raw_parts(h_numbin.clone(), n),
-                    ArrayArg::from_raw_parts(h_offset.clone(), n),
-                    ArrayArg::from_raw_parts(h_defbin.clone(), n),
-                    ArrayArg::from_raw_parts(h_skip.clone(), n),
-                    ArrayArg::from_raw_parts(h_rev.clone(), n),
-                    ArrayArg::from_raw_parts(h_fwd.clone(), n),
+                    BufferArg::from_raw_parts(h_hist.clone(), buf_len),
+                    BufferArg::from_raw_parts(h_out.clone(), out_len),
+                    BufferArg::from_raw_parts(h_slot.clone(), n),
+                    BufferArg::from_raw_parts(h_numbin.clone(), n),
+                    BufferArg::from_raw_parts(h_offset.clone(), n),
+                    BufferArg::from_raw_parts(h_defbin.clone(), n),
+                    BufferArg::from_raw_parts(h_skip.clone(), n),
+                    BufferArg::from_raw_parts(h_rev.clone(), n),
+                    BufferArg::from_raw_parts(h_fwd.clone(), n),
                     if use_l1 { 1u32 } else { 0u32 },
                     cfg.min_data_in_leaf,
                     cfg.min_sum_hessian_in_leaf,
@@ -6163,8 +6163,8 @@ fn find_best_splits_fused_inner<R: cubecl::Runtime>(
                     min_gain_shift,
                     sum_gradient,
                     sum_hessian_bumped,
-                    ArrayArg::from_raw_parts(ranges.clone(), *ranges_len),
-                    ArrayArg::from_raw_parts(roles.clone(), *roles_len),
+                    BufferArg::from_raw_parts(ranges.clone(), *ranges_len),
+                    BufferArg::from_raw_parts(roles.clone(), *roles_len),
                     *split_slot,
                     *which,
                     *parent_count,
@@ -6256,15 +6256,15 @@ fn find_best_splits_fused_inner<R: cubecl::Runtime>(
                     client,
                     CubeCount::Static(cube_count, 1, 1),
                     CubeDim::new_1d(scan_w),
-                    ArrayArg::from_raw_parts(h_hist, buf_len),
-                    ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                    ArrayArg::from_raw_parts(h_slot, n),
-                    ArrayArg::from_raw_parts(h_numbin, n),
-                    ArrayArg::from_raw_parts(h_offset, n),
-                    ArrayArg::from_raw_parts(h_defbin, n),
-                    ArrayArg::from_raw_parts(h_skip, n),
-                    ArrayArg::from_raw_parts(h_rev, n),
-                    ArrayArg::from_raw_parts(h_fwd, n),
+                    BufferArg::from_raw_parts(h_hist, buf_len),
+                    BufferArg::from_raw_parts(h_out.clone(), out_len),
+                    BufferArg::from_raw_parts(h_slot, n),
+                    BufferArg::from_raw_parts(h_numbin, n),
+                    BufferArg::from_raw_parts(h_offset, n),
+                    BufferArg::from_raw_parts(h_defbin, n),
+                    BufferArg::from_raw_parts(h_skip, n),
+                    BufferArg::from_raw_parts(h_rev, n),
+                    BufferArg::from_raw_parts(h_fwd, n),
                     if use_l1 { 1u32 } else { 0u32 },
                     cfg.min_data_in_leaf,
                     cfg.min_sum_hessian_in_leaf,
@@ -6296,15 +6296,15 @@ fn find_best_splits_fused_inner<R: cubecl::Runtime>(
                     client,
                     CubeCount::Static(cube_count, 1, 1),
                     CubeDim::new_1d(scan_w),
-                    ArrayArg::from_raw_parts(h_hist, buf_len),
-                    ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                    ArrayArg::from_raw_parts(h_slot, n),
-                    ArrayArg::from_raw_parts(h_numbin, n),
-                    ArrayArg::from_raw_parts(h_offset, n),
-                    ArrayArg::from_raw_parts(h_defbin, n),
-                    ArrayArg::from_raw_parts(h_skip, n),
-                    ArrayArg::from_raw_parts(h_rev, n),
-                    ArrayArg::from_raw_parts(h_fwd, n),
+                    BufferArg::from_raw_parts(h_hist, buf_len),
+                    BufferArg::from_raw_parts(h_out.clone(), out_len),
+                    BufferArg::from_raw_parts(h_slot, n),
+                    BufferArg::from_raw_parts(h_numbin, n),
+                    BufferArg::from_raw_parts(h_offset, n),
+                    BufferArg::from_raw_parts(h_defbin, n),
+                    BufferArg::from_raw_parts(h_skip, n),
+                    BufferArg::from_raw_parts(h_rev, n),
+                    BufferArg::from_raw_parts(h_fwd, n),
                     if use_l1 { 1u32 } else { 0u32 },
                     cfg.min_data_in_leaf,
                     cfg.min_sum_hessian_in_leaf,
@@ -6317,8 +6317,8 @@ fn find_best_splits_fused_inner<R: cubecl::Runtime>(
                     min_gain_shift,
                     sum_gradient,
                     sum_hessian_bumped,
-                    ArrayArg::from_raw_parts(ranges, ranges_len),
-                    ArrayArg::from_raw_parts(roles, roles_len),
+                    BufferArg::from_raw_parts(ranges, ranges_len),
+                    BufferArg::from_raw_parts(roles, roles_len),
                     split_slot,
                     which,
                     parent_count,
@@ -6417,8 +6417,8 @@ fn find_best_splits_fused_inner<R: cubecl::Runtime>(
 /// typed errors), checked once on the SHARED `feats`; plus `!(sum_hessian > 0.0)`
 /// per sibling.
 #[allow(clippy::too_many_arguments)]
-pub fn find_best_splits_fused_siblings_from_handles_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn find_best_splits_fused_siblings_from_handles_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     hist_a_handle: cubecl::server::Handle,
     hist_b_handle: cubecl::server::Handle,
     buf_len: usize,
@@ -6585,7 +6585,7 @@ pub fn find_best_splits_fused_siblings_from_handles_on<R: cubecl::Runtime>(
     #[cfg(feature = "gpu")]
     let staged = scan_staged_enabled()
         && scan_variants_applicable(cfg)
-        && <R as cubecl::Runtime>::name(client) != "cpu"
+        && client.name() != "cpu"
         && num_bin_a.iter().all(|&nb| (nb as usize) * 2 <= SCAN_STAGE_MAX_CELLS);
     #[cfg(not(feature = "gpu"))]
     let staged = false;
@@ -6692,16 +6692,16 @@ pub fn find_best_splits_fused_siblings_from_handles_on<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(cube_count, 1, 1),
                 CubeDim::new_1d(scan_w),
-                ArrayArg::from_raw_parts(hist_a_handle, buf_len),
-                ArrayArg::from_raw_parts(hist_b_handle, buf_len),
-                ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                ArrayArg::from_raw_parts(h_slot, n),
-                ArrayArg::from_raw_parts(h_numbin, n),
-                ArrayArg::from_raw_parts(h_offset, n),
-                ArrayArg::from_raw_parts(h_defbin, n),
-                ArrayArg::from_raw_parts(h_skip, n),
-                ArrayArg::from_raw_parts(h_rev, n),
-                ArrayArg::from_raw_parts(h_fwd, n),
+                BufferArg::from_raw_parts(hist_a_handle, buf_len),
+                BufferArg::from_raw_parts(hist_b_handle, buf_len),
+                BufferArg::from_raw_parts(h_out.clone(), out_len),
+                BufferArg::from_raw_parts(h_slot, n),
+                BufferArg::from_raw_parts(h_numbin, n),
+                BufferArg::from_raw_parts(h_offset, n),
+                BufferArg::from_raw_parts(h_defbin, n),
+                BufferArg::from_raw_parts(h_skip, n),
+                BufferArg::from_raw_parts(h_rev, n),
+                BufferArg::from_raw_parts(h_fwd, n),
                 if use_l1 { 1u32 } else { 0u32 },
                 cfg.min_data_in_leaf,
                 cfg.min_sum_hessian_in_leaf,
@@ -6807,10 +6807,10 @@ pub fn find_best_splits_fused_siblings_from_handles_on<R: cubecl::Runtime>(
 /// 119 µs serial (nsys); counts proof reduce_par=2880 vs 0. hip byte-identity
 /// gates green on gfx1151 (`reduce_par_parity`, `cuda_on_device` 7/7 forced-ON).
 #[cfg(feature = "gpu")]
-pub fn reduce_par_enabled<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn reduce_par_enabled<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
 ) -> bool {
-    if <R as cubecl::Runtime>::name(client) == "cpu" {
+    if client.name() == "cpu" {
         return false;
     }
     if client.properties().hardware.plane_size_max < 2 {
@@ -6883,20 +6883,20 @@ pub fn reduce_par_count_take() -> u64 {
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn reduce_window_par_body(
-    raw: &Array<f64>,
-    real_feats: &Array<f64>,
-    out_valid: &mut Array<f64>,
-    out_gain: &mut Array<f64>,
-    out_feat: &mut Array<f64>,
-    out_thr: &mut Array<f64>,
-    out_dleft: &mut Array<f64>,
-    out_ncat: &mut Array<f64>,
-    out_lsum_g: &mut Array<f64>,
-    out_lsum_h: &mut Array<f64>,
-    out_rsum_g: &mut Array<f64>,
-    out_rsum_h: &mut Array<f64>,
-    out_lval: &mut Array<f64>,
-    out_rval: &mut Array<f64>,
+    raw: &[f64],
+    real_feats: &[f64],
+    out_valid: &mut [f64],
+    out_gain: &mut [f64],
+    out_feat: &mut [f64],
+    out_thr: &mut [f64],
+    out_dleft: &mut [f64],
+    out_ncat: &mut [f64],
+    out_lsum_g: &mut [f64],
+    out_lsum_h: &mut [f64],
+    out_rsum_g: &mut [f64],
+    out_rsum_h: &mut [f64],
+    out_lval: &mut [f64],
+    out_rval: &mut [f64],
     rb_u: u32,
     n_feats: u32,
     slot_u: u32,
@@ -6977,20 +6977,20 @@ fn reduce_window_par_body(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn reduce_scan_output_into_leaf_par_kernel(
-    raw: &Array<f64>,
-    real_feats: &Array<f64>,
-    out_valid: &mut Array<f64>,
-    out_gain: &mut Array<f64>,
-    out_feat: &mut Array<f64>,
-    out_thr: &mut Array<f64>,
-    out_dleft: &mut Array<f64>,
-    out_ncat: &mut Array<f64>,
-    out_lsum_g: &mut Array<f64>,
-    out_lsum_h: &mut Array<f64>,
-    out_rsum_g: &mut Array<f64>,
-    out_rsum_h: &mut Array<f64>,
-    out_lval: &mut Array<f64>,
-    out_rval: &mut Array<f64>,
+    raw: &[f64],
+    real_feats: &[f64],
+    out_valid: &mut [f64],
+    out_gain: &mut [f64],
+    out_feat: &mut [f64],
+    out_thr: &mut [f64],
+    out_dleft: &mut [f64],
+    out_ncat: &mut [f64],
+    out_lsum_g: &mut [f64],
+    out_lsum_h: &mut [f64],
+    out_rsum_g: &mut [f64],
+    out_rsum_h: &mut [f64],
+    out_lval: &mut [f64],
+    out_rval: &mut [f64],
     raw_base: u32,
     n_feats: u32,
     out_slot: u32,
@@ -7013,20 +7013,20 @@ fn reduce_scan_output_into_leaf_par_kernel(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn reduce_scan_output_into_two_leaves_par_kernel(
-    raw: &Array<f64>,
-    real_feats: &Array<f64>,
-    out_valid: &mut Array<f64>,
-    out_gain: &mut Array<f64>,
-    out_feat: &mut Array<f64>,
-    out_thr: &mut Array<f64>,
-    out_dleft: &mut Array<f64>,
-    out_ncat: &mut Array<f64>,
-    out_lsum_g: &mut Array<f64>,
-    out_lsum_h: &mut Array<f64>,
-    out_rsum_g: &mut Array<f64>,
-    out_rsum_h: &mut Array<f64>,
-    out_lval: &mut Array<f64>,
-    out_rval: &mut Array<f64>,
+    raw: &[f64],
+    real_feats: &[f64],
+    out_valid: &mut [f64],
+    out_gain: &mut [f64],
+    out_feat: &mut [f64],
+    out_thr: &mut [f64],
+    out_dleft: &mut [f64],
+    out_ncat: &mut [f64],
+    out_lsum_g: &mut [f64],
+    out_lsum_h: &mut [f64],
+    out_rsum_g: &mut [f64],
+    out_rsum_h: &mut [f64],
+    out_lval: &mut [f64],
+    out_rval: &mut [f64],
     n_feats: u32,
     out_slot_a: u32,
     out_slot_b: u32,
@@ -7056,21 +7056,21 @@ fn reduce_scan_output_into_two_leaves_par_kernel(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn reduce_scan_output_into_two_leaves_par_device_target_kernel(
-    raw: &Array<f64>,
-    real_feats: &Array<f64>,
-    out_valid: &mut Array<f64>,
-    out_gain: &mut Array<f64>,
-    out_feat: &mut Array<f64>,
-    out_thr: &mut Array<f64>,
-    out_dleft: &mut Array<f64>,
-    out_ncat: &mut Array<f64>,
-    out_lsum_g: &mut Array<f64>,
-    out_lsum_h: &mut Array<f64>,
-    out_rsum_g: &mut Array<f64>,
-    out_rsum_h: &mut Array<f64>,
-    out_lval: &mut Array<f64>,
-    out_rval: &mut Array<f64>,
-    roles: &Array<i32>,
+    raw: &[f64],
+    real_feats: &[f64],
+    out_valid: &mut [f64],
+    out_gain: &mut [f64],
+    out_feat: &mut [f64],
+    out_thr: &mut [f64],
+    out_dleft: &mut [f64],
+    out_ncat: &mut [f64],
+    out_lsum_g: &mut [f64],
+    out_lsum_h: &mut [f64],
+    out_rsum_g: &mut [f64],
+    out_rsum_h: &mut [f64],
+    out_lval: &mut [f64],
+    out_rval: &mut [f64],
+    roles: &[i32],
     split_slot: u32,
     n_feats: u32,
     out_slot_left: u32,
@@ -7126,20 +7126,20 @@ fn reduce_scan_output_into_two_leaves_par_device_target_kernel(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn reduce_scan_output_into_leaf_kernel(
-    raw: &Array<f64>,
-    real_feats: &Array<f64>,
-    out_valid: &mut Array<f64>,
-    out_gain: &mut Array<f64>,
-    out_feat: &mut Array<f64>,
-    out_thr: &mut Array<f64>,
-    out_dleft: &mut Array<f64>,
-    out_ncat: &mut Array<f64>,
-    out_lsum_g: &mut Array<f64>,
-    out_lsum_h: &mut Array<f64>,
-    out_rsum_g: &mut Array<f64>,
-    out_rsum_h: &mut Array<f64>,
-    out_lval: &mut Array<f64>,
-    out_rval: &mut Array<f64>,
+    raw: &[f64],
+    real_feats: &[f64],
+    out_valid: &mut [f64],
+    out_gain: &mut [f64],
+    out_feat: &mut [f64],
+    out_thr: &mut [f64],
+    out_dleft: &mut [f64],
+    out_ncat: &mut [f64],
+    out_lsum_g: &mut [f64],
+    out_lsum_h: &mut [f64],
+    out_rsum_g: &mut [f64],
+    out_rsum_h: &mut [f64],
+    out_lval: &mut [f64],
+    out_rval: &mut [f64],
     raw_base: u32,
     n_feats: u32,
     out_slot: u32,
@@ -7208,8 +7208,8 @@ fn reduce_scan_output_into_leaf_kernel(
 /// `>= raw_base + n_feats*12` cells; `out_slot < out.len`. All bounds are host-proven by
 /// the callers' V5 validation before launch.
 #[allow(clippy::too_many_arguments)]
-pub fn launch_reduce_into_leaf<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn launch_reduce_into_leaf<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     h_raw: cubecl::server::Handle,
     raw_len: usize,
     real_feats: &[i32],
@@ -7242,20 +7242,20 @@ pub fn launch_reduce_into_leaf<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(1, 1, 1),
                 CubeDim::new_1d(pd),
-                ArrayArg::from_raw_parts(h_raw, raw_len),
-                ArrayArg::from_raw_parts(h_rf, n_feats),
-                ArrayArg::from_raw_parts(out.valid.clone(), out.len),
-                ArrayArg::from_raw_parts(out.gain.clone(), out.len),
-                ArrayArg::from_raw_parts(out.feat.clone(), out.len),
-                ArrayArg::from_raw_parts(out.thr.clone(), out.len),
-                ArrayArg::from_raw_parts(out.dleft.clone(), out.len),
-                ArrayArg::from_raw_parts(out.ncat.clone(), out.len),
-                ArrayArg::from_raw_parts(out.left_sum_gradients.clone(), out.len),
-                ArrayArg::from_raw_parts(out.left_sum_hessians.clone(), out.len),
-                ArrayArg::from_raw_parts(out.right_sum_gradients.clone(), out.len),
-                ArrayArg::from_raw_parts(out.right_sum_hessians.clone(), out.len),
-                ArrayArg::from_raw_parts(out.left_output.clone(), out.len),
-                ArrayArg::from_raw_parts(out.right_output.clone(), out.len),
+                BufferArg::from_raw_parts(h_raw, raw_len),
+                BufferArg::from_raw_parts(h_rf, n_feats),
+                BufferArg::from_raw_parts(out.valid.clone(), out.len),
+                BufferArg::from_raw_parts(out.gain.clone(), out.len),
+                BufferArg::from_raw_parts(out.feat.clone(), out.len),
+                BufferArg::from_raw_parts(out.thr.clone(), out.len),
+                BufferArg::from_raw_parts(out.dleft.clone(), out.len),
+                BufferArg::from_raw_parts(out.ncat.clone(), out.len),
+                BufferArg::from_raw_parts(out.left_sum_gradients.clone(), out.len),
+                BufferArg::from_raw_parts(out.left_sum_hessians.clone(), out.len),
+                BufferArg::from_raw_parts(out.right_sum_gradients.clone(), out.len),
+                BufferArg::from_raw_parts(out.right_sum_hessians.clone(), out.len),
+                BufferArg::from_raw_parts(out.left_output.clone(), out.len),
+                BufferArg::from_raw_parts(out.right_output.clone(), out.len),
                 raw_base as u32,
                 n_feats as u32,
                 out_slot as u32,
@@ -7276,20 +7276,20 @@ pub fn launch_reduce_into_leaf<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_raw, raw_len),
-            ArrayArg::from_raw_parts(h_rf, n_feats),
-            ArrayArg::from_raw_parts(out.valid.clone(), out.len),
-            ArrayArg::from_raw_parts(out.gain.clone(), out.len),
-            ArrayArg::from_raw_parts(out.feat.clone(), out.len),
-            ArrayArg::from_raw_parts(out.thr.clone(), out.len),
-            ArrayArg::from_raw_parts(out.dleft.clone(), out.len),
-            ArrayArg::from_raw_parts(out.ncat.clone(), out.len),
-            ArrayArg::from_raw_parts(out.left_sum_gradients.clone(), out.len),
-            ArrayArg::from_raw_parts(out.left_sum_hessians.clone(), out.len),
-            ArrayArg::from_raw_parts(out.right_sum_gradients.clone(), out.len),
-            ArrayArg::from_raw_parts(out.right_sum_hessians.clone(), out.len),
-            ArrayArg::from_raw_parts(out.left_output.clone(), out.len),
-            ArrayArg::from_raw_parts(out.right_output.clone(), out.len),
+            BufferArg::from_raw_parts(h_raw, raw_len),
+            BufferArg::from_raw_parts(h_rf, n_feats),
+            BufferArg::from_raw_parts(out.valid.clone(), out.len),
+            BufferArg::from_raw_parts(out.gain.clone(), out.len),
+            BufferArg::from_raw_parts(out.feat.clone(), out.len),
+            BufferArg::from_raw_parts(out.thr.clone(), out.len),
+            BufferArg::from_raw_parts(out.dleft.clone(), out.len),
+            BufferArg::from_raw_parts(out.ncat.clone(), out.len),
+            BufferArg::from_raw_parts(out.left_sum_gradients.clone(), out.len),
+            BufferArg::from_raw_parts(out.left_sum_hessians.clone(), out.len),
+            BufferArg::from_raw_parts(out.right_sum_gradients.clone(), out.len),
+            BufferArg::from_raw_parts(out.right_sum_hessians.clone(), out.len),
+            BufferArg::from_raw_parts(out.left_output.clone(), out.len),
+            BufferArg::from_raw_parts(out.right_output.clone(), out.len),
             raw_base as u32,
             n_feats as u32,
             out_slot as u32,
@@ -7314,20 +7314,20 @@ pub fn launch_reduce_into_leaf<R: cubecl::Runtime>(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn reduce_scan_output_into_two_leaves_kernel(
-    raw: &Array<f64>,
-    real_feats: &Array<f64>,
-    out_valid: &mut Array<f64>,
-    out_gain: &mut Array<f64>,
-    out_feat: &mut Array<f64>,
-    out_thr: &mut Array<f64>,
-    out_dleft: &mut Array<f64>,
-    out_ncat: &mut Array<f64>,
-    out_lsum_g: &mut Array<f64>,
-    out_lsum_h: &mut Array<f64>,
-    out_rsum_g: &mut Array<f64>,
-    out_rsum_h: &mut Array<f64>,
-    out_lval: &mut Array<f64>,
-    out_rval: &mut Array<f64>,
+    raw: &[f64],
+    real_feats: &[f64],
+    out_valid: &mut [f64],
+    out_gain: &mut [f64],
+    out_feat: &mut [f64],
+    out_thr: &mut [f64],
+    out_dleft: &mut [f64],
+    out_ncat: &mut [f64],
+    out_lsum_g: &mut [f64],
+    out_lsum_h: &mut [f64],
+    out_rsum_g: &mut [f64],
+    out_rsum_h: &mut [f64],
+    out_lval: &mut [f64],
+    out_rval: &mut [f64],
     n_feats: u32,
     out_slot_a: u32,
     out_slot_b: u32,
@@ -7389,8 +7389,8 @@ fn reduce_scan_output_into_two_leaves_kernel(
 /// `out_slot`s `< out.len` and DISTINCT. Bounds host-proven by the caller.
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-pub fn launch_reduce_into_two_leaves<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn launch_reduce_into_two_leaves<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     h_raw: cubecl::server::Handle,
     raw_len: usize,
     real_feats: &[i32],
@@ -7420,20 +7420,20 @@ pub fn launch_reduce_into_two_leaves<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(2, 1, 1),
                 CubeDim::new_1d(pd),
-                ArrayArg::from_raw_parts(h_raw, raw_len),
-                ArrayArg::from_raw_parts(h_rf, n_feats),
-                ArrayArg::from_raw_parts(out.valid.clone(), out.len),
-                ArrayArg::from_raw_parts(out.gain.clone(), out.len),
-                ArrayArg::from_raw_parts(out.feat.clone(), out.len),
-                ArrayArg::from_raw_parts(out.thr.clone(), out.len),
-                ArrayArg::from_raw_parts(out.dleft.clone(), out.len),
-                ArrayArg::from_raw_parts(out.ncat.clone(), out.len),
-                ArrayArg::from_raw_parts(out.left_sum_gradients.clone(), out.len),
-                ArrayArg::from_raw_parts(out.left_sum_hessians.clone(), out.len),
-                ArrayArg::from_raw_parts(out.right_sum_gradients.clone(), out.len),
-                ArrayArg::from_raw_parts(out.right_sum_hessians.clone(), out.len),
-                ArrayArg::from_raw_parts(out.left_output.clone(), out.len),
-                ArrayArg::from_raw_parts(out.right_output.clone(), out.len),
+                BufferArg::from_raw_parts(h_raw, raw_len),
+                BufferArg::from_raw_parts(h_rf, n_feats),
+                BufferArg::from_raw_parts(out.valid.clone(), out.len),
+                BufferArg::from_raw_parts(out.gain.clone(), out.len),
+                BufferArg::from_raw_parts(out.feat.clone(), out.len),
+                BufferArg::from_raw_parts(out.thr.clone(), out.len),
+                BufferArg::from_raw_parts(out.dleft.clone(), out.len),
+                BufferArg::from_raw_parts(out.ncat.clone(), out.len),
+                BufferArg::from_raw_parts(out.left_sum_gradients.clone(), out.len),
+                BufferArg::from_raw_parts(out.left_sum_hessians.clone(), out.len),
+                BufferArg::from_raw_parts(out.right_sum_gradients.clone(), out.len),
+                BufferArg::from_raw_parts(out.right_sum_hessians.clone(), out.len),
+                BufferArg::from_raw_parts(out.left_output.clone(), out.len),
+                BufferArg::from_raw_parts(out.right_output.clone(), out.len),
                 n_feats as u32,
                 out_slot_a as u32,
                 out_slot_b as u32,
@@ -7456,20 +7456,20 @@ pub fn launch_reduce_into_two_leaves<R: cubecl::Runtime>(
             client,
             CubeCount::Static(2, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_raw, raw_len),
-            ArrayArg::from_raw_parts(h_rf, n_feats),
-            ArrayArg::from_raw_parts(out.valid.clone(), out.len),
-            ArrayArg::from_raw_parts(out.gain.clone(), out.len),
-            ArrayArg::from_raw_parts(out.feat.clone(), out.len),
-            ArrayArg::from_raw_parts(out.thr.clone(), out.len),
-            ArrayArg::from_raw_parts(out.dleft.clone(), out.len),
-            ArrayArg::from_raw_parts(out.ncat.clone(), out.len),
-            ArrayArg::from_raw_parts(out.left_sum_gradients.clone(), out.len),
-            ArrayArg::from_raw_parts(out.left_sum_hessians.clone(), out.len),
-            ArrayArg::from_raw_parts(out.right_sum_gradients.clone(), out.len),
-            ArrayArg::from_raw_parts(out.right_sum_hessians.clone(), out.len),
-            ArrayArg::from_raw_parts(out.left_output.clone(), out.len),
-            ArrayArg::from_raw_parts(out.right_output.clone(), out.len),
+            BufferArg::from_raw_parts(h_raw, raw_len),
+            BufferArg::from_raw_parts(h_rf, n_feats),
+            BufferArg::from_raw_parts(out.valid.clone(), out.len),
+            BufferArg::from_raw_parts(out.gain.clone(), out.len),
+            BufferArg::from_raw_parts(out.feat.clone(), out.len),
+            BufferArg::from_raw_parts(out.thr.clone(), out.len),
+            BufferArg::from_raw_parts(out.dleft.clone(), out.len),
+            BufferArg::from_raw_parts(out.ncat.clone(), out.len),
+            BufferArg::from_raw_parts(out.left_sum_gradients.clone(), out.len),
+            BufferArg::from_raw_parts(out.left_sum_hessians.clone(), out.len),
+            BufferArg::from_raw_parts(out.right_sum_gradients.clone(), out.len),
+            BufferArg::from_raw_parts(out.right_sum_hessians.clone(), out.len),
+            BufferArg::from_raw_parts(out.left_output.clone(), out.len),
+            BufferArg::from_raw_parts(out.right_output.clone(), out.len),
             n_feats as u32,
             out_slot_a as u32,
             out_slot_b as u32,
@@ -7488,8 +7488,8 @@ pub fn launch_reduce_into_two_leaves<R: cubecl::Runtime>(
 /// non-par/cpu client is a typed error so the deferral gate can surface it once.
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-pub fn launch_reduce_into_two_leaves_device_target<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn launch_reduce_into_two_leaves_device_target<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     h_raw: cubecl::server::Handle,
     raw_len: usize,
     real_feats: &[i32],
@@ -7504,7 +7504,7 @@ pub fn launch_reduce_into_two_leaves_device_target<R: cubecl::Runtime>(
     min_gain_shift_right: f64,
     h_rf_cached: Option<cubecl::server::Handle>,
 ) -> Result<(), ComputeError> {
-    if !reduce_par_enabled(client) || <R as cubecl::Runtime>::name(client) == "cpu" {
+    if !reduce_par_enabled(client) || client.name() == "cpu" {
         return Err(ComputeError::Runtime {
             detail: "launch_reduce_into_two_leaves_device_target: the deferred arm requires \
                      the par reduce on a real device (LGBM_REDUCE_PAR)"
@@ -7524,21 +7524,21 @@ pub fn launch_reduce_into_two_leaves_device_target<R: cubecl::Runtime>(
             client,
             CubeCount::Static(2, 1, 1),
             CubeDim::new_1d(pd),
-            ArrayArg::from_raw_parts(h_raw, raw_len),
-            ArrayArg::from_raw_parts(h_rf, n_feats),
-            ArrayArg::from_raw_parts(out.valid.clone(), out.len),
-            ArrayArg::from_raw_parts(out.gain.clone(), out.len),
-            ArrayArg::from_raw_parts(out.feat.clone(), out.len),
-            ArrayArg::from_raw_parts(out.thr.clone(), out.len),
-            ArrayArg::from_raw_parts(out.dleft.clone(), out.len),
-            ArrayArg::from_raw_parts(out.ncat.clone(), out.len),
-            ArrayArg::from_raw_parts(out.left_sum_gradients.clone(), out.len),
-            ArrayArg::from_raw_parts(out.left_sum_hessians.clone(), out.len),
-            ArrayArg::from_raw_parts(out.right_sum_gradients.clone(), out.len),
-            ArrayArg::from_raw_parts(out.right_sum_hessians.clone(), out.len),
-            ArrayArg::from_raw_parts(out.left_output.clone(), out.len),
-            ArrayArg::from_raw_parts(out.right_output.clone(), out.len),
-            ArrayArg::from_raw_parts(roles, roles_len),
+            BufferArg::from_raw_parts(h_raw, raw_len),
+            BufferArg::from_raw_parts(h_rf, n_feats),
+            BufferArg::from_raw_parts(out.valid.clone(), out.len),
+            BufferArg::from_raw_parts(out.gain.clone(), out.len),
+            BufferArg::from_raw_parts(out.feat.clone(), out.len),
+            BufferArg::from_raw_parts(out.thr.clone(), out.len),
+            BufferArg::from_raw_parts(out.dleft.clone(), out.len),
+            BufferArg::from_raw_parts(out.ncat.clone(), out.len),
+            BufferArg::from_raw_parts(out.left_sum_gradients.clone(), out.len),
+            BufferArg::from_raw_parts(out.left_sum_hessians.clone(), out.len),
+            BufferArg::from_raw_parts(out.right_sum_gradients.clone(), out.len),
+            BufferArg::from_raw_parts(out.right_sum_hessians.clone(), out.len),
+            BufferArg::from_raw_parts(out.left_output.clone(), out.len),
+            BufferArg::from_raw_parts(out.right_output.clone(), out.len),
+            BufferArg::from_raw_parts(roles, roles_len),
             split_slot,
             n_feats as u32,
             out_slot_left as u32,
@@ -7565,8 +7565,8 @@ pub fn launch_reduce_into_two_leaves_device_target<R: cubecl::Runtime>(
 /// error contract exactly.
 #[allow(clippy::type_complexity)]
 #[allow(clippy::too_many_arguments)]
-fn fused_scan_to_raw_handle<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn fused_scan_to_raw_handle<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     hist_handle: cubecl::server::Handle,
     buf_len: usize,
     feats: &[BatchedSplitFeature],
@@ -7655,7 +7655,7 @@ fn fused_scan_to_raw_handle<R: cubecl::Runtime>(
     if !is_device
         && scan_staged_enabled()
         && scan_variants_applicable(cfg)
-        && <R as cubecl::Runtime>::name(client) != "cpu"
+        && client.name() != "cpu"
         && d.staged_capable
     {
         // SAFETY: identical obligations to the legacy launch below; the geometry
@@ -7695,10 +7695,10 @@ fn fused_scan_to_raw_handle<R: cubecl::Runtime>(
     // when parprefix is off (non-default config).
     #[cfg(feature = "gpu")]
     if is_device
-        && <R as cubecl::Runtime>::name(client) != "cpu"
+        && client.name() != "cpu"
         && scan_staged_enabled()
         && scan_variants_applicable(cfg)
-        && scan_parprefix_enabled(<R as cubecl::Runtime>::name(client))
+        && scan_parprefix_enabled(client.name())
         && d.staged_capable
     {
         SCAN_PARPREFIX_CNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -7720,15 +7720,15 @@ fn fused_scan_to_raw_handle<R: cubecl::Runtime>(
                     client,
                     CubeCount::Static(n as u32, 1, 1),
                     CubeDim::new_1d(SCAN_STAGED_CUBE_DIM),
-                    ArrayArg::from_raw_parts(hist_handle, buf_len),
-                    ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                    ArrayArg::from_raw_parts(h_slot, n),
-                    ArrayArg::from_raw_parts(h_numbin, n),
-                    ArrayArg::from_raw_parts(h_offset, n),
-                    ArrayArg::from_raw_parts(h_defbin, n),
-                    ArrayArg::from_raw_parts(h_skip, n),
-                    ArrayArg::from_raw_parts(h_rev, n),
-                    ArrayArg::from_raw_parts(h_fwd, n),
+                    BufferArg::from_raw_parts(hist_handle, buf_len),
+                    BufferArg::from_raw_parts(h_out.clone(), out_len),
+                    BufferArg::from_raw_parts(h_slot, n),
+                    BufferArg::from_raw_parts(h_numbin, n),
+                    BufferArg::from_raw_parts(h_offset, n),
+                    BufferArg::from_raw_parts(h_defbin, n),
+                    BufferArg::from_raw_parts(h_skip, n),
+                    BufferArg::from_raw_parts(h_rev, n),
+                    BufferArg::from_raw_parts(h_fwd, n),
                     if use_l1 { 1u32 } else { 0u32 },
                     cfg.min_data_in_leaf,
                     cfg.min_sum_hessian_in_leaf,
@@ -7737,8 +7737,8 @@ fn fused_scan_to_raw_handle<R: cubecl::Runtime>(
                     min_gain_shift,
                     sum_gradient,
                     sum_hessian_bumped,
-                    ArrayArg::from_raw_parts(ranges.clone(), *ranges_len),
-                    ArrayArg::from_raw_parts(roles.clone(), *roles_len),
+                    BufferArg::from_raw_parts(ranges.clone(), *ranges_len),
+                    BufferArg::from_raw_parts(roles.clone(), *roles_len),
                     *split_slot,
                     *which,
                     *parent_count,
@@ -7765,15 +7765,15 @@ fn fused_scan_to_raw_handle<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(cube_count, 1, 1),
                 CubeDim::new_1d(scan_w),
-                ArrayArg::from_raw_parts(hist_handle, buf_len),
-                ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                ArrayArg::from_raw_parts(h_slot, n),
-                ArrayArg::from_raw_parts(h_numbin, n),
-                ArrayArg::from_raw_parts(h_offset, n),
-                ArrayArg::from_raw_parts(h_defbin, n),
-                ArrayArg::from_raw_parts(h_skip, n),
-                ArrayArg::from_raw_parts(h_rev, n),
-                ArrayArg::from_raw_parts(h_fwd, n),
+                BufferArg::from_raw_parts(hist_handle, buf_len),
+                BufferArg::from_raw_parts(h_out.clone(), out_len),
+                BufferArg::from_raw_parts(h_slot, n),
+                BufferArg::from_raw_parts(h_numbin, n),
+                BufferArg::from_raw_parts(h_offset, n),
+                BufferArg::from_raw_parts(h_defbin, n),
+                BufferArg::from_raw_parts(h_skip, n),
+                BufferArg::from_raw_parts(h_rev, n),
+                BufferArg::from_raw_parts(h_fwd, n),
                 if use_l1 { 1u32 } else { 0u32 },
                 cfg.min_data_in_leaf,
                 cfg.min_sum_hessian_in_leaf,
@@ -7805,15 +7805,15 @@ fn fused_scan_to_raw_handle<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(cube_count, 1, 1),
                 CubeDim::new_1d(scan_w),
-                ArrayArg::from_raw_parts(hist_handle, buf_len),
-                ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                ArrayArg::from_raw_parts(h_slot, n),
-                ArrayArg::from_raw_parts(h_numbin, n),
-                ArrayArg::from_raw_parts(h_offset, n),
-                ArrayArg::from_raw_parts(h_defbin, n),
-                ArrayArg::from_raw_parts(h_skip, n),
-                ArrayArg::from_raw_parts(h_rev, n),
-                ArrayArg::from_raw_parts(h_fwd, n),
+                BufferArg::from_raw_parts(hist_handle, buf_len),
+                BufferArg::from_raw_parts(h_out.clone(), out_len),
+                BufferArg::from_raw_parts(h_slot, n),
+                BufferArg::from_raw_parts(h_numbin, n),
+                BufferArg::from_raw_parts(h_offset, n),
+                BufferArg::from_raw_parts(h_defbin, n),
+                BufferArg::from_raw_parts(h_skip, n),
+                BufferArg::from_raw_parts(h_rev, n),
+                BufferArg::from_raw_parts(h_fwd, n),
                 if use_l1 { 1u32 } else { 0u32 },
                 cfg.min_data_in_leaf,
                 cfg.min_sum_hessian_in_leaf,
@@ -7826,8 +7826,8 @@ fn fused_scan_to_raw_handle<R: cubecl::Runtime>(
                 min_gain_shift,
                 sum_gradient,
                 sum_hessian_bumped,
-                ArrayArg::from_raw_parts(ranges, ranges_len),
-                ArrayArg::from_raw_parts(roles, roles_len),
+                BufferArg::from_raw_parts(ranges, ranges_len),
+                BufferArg::from_raw_parts(roles, roles_len),
                 split_slot,
                 which,
                 parent_count,
@@ -7865,8 +7865,8 @@ fn fused_scan_to_raw_handle<R: cubecl::Runtime>(
 /// typed errors); plus [`ComputeError::LengthMismatch`] if `real_feats.len() != feats.len()`
 /// or `out_leaf >= out.len`.
 #[allow(clippy::too_many_arguments)]
-pub fn find_best_splits_fused_reduce_into_leaf_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn find_best_splits_fused_reduce_into_leaf_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     hist_handle: cubecl::server::Handle,
     buf_len: usize,
     feats: &[BatchedSplitFeature],
@@ -7939,8 +7939,8 @@ pub fn find_best_splits_fused_reduce_into_leaf_on<R: cubecl::Runtime>(
 /// As [`find_best_splits_fused_reduce_into_leaf_on`]; plus a typed error if a non-GPU build
 /// reaches the device path.
 #[allow(clippy::too_many_arguments)]
-pub fn find_best_splits_fused_reduce_into_leaf_devcount_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn find_best_splits_fused_reduce_into_leaf_devcount_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     hist_handle: cubecl::server::Handle,
     buf_len: usize,
     feats: &[BatchedSplitFeature],
@@ -8021,8 +8021,8 @@ pub fn find_best_splits_fused_reduce_into_leaf_devcount_on<R: cubecl::Runtime>(
 /// byte-unchanged (additive only). Empty `feats` → `Ok(None)`.
 #[allow(clippy::type_complexity)]
 #[allow(clippy::too_many_arguments)]
-fn fused_scan_siblings_to_raw_handle<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn fused_scan_siblings_to_raw_handle<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     hist_a_handle: cubecl::server::Handle,
     hist_b_handle: cubecl::server::Handle,
     buf_len: usize,
@@ -8123,7 +8123,7 @@ fn fused_scan_siblings_to_raw_handle<R: cubecl::Runtime>(
     if !is_device
         && scan_staged_enabled()
         && scan_variants_applicable(cfg)
-        && <R as cubecl::Runtime>::name(client) != "cpu"
+        && client.name() != "cpu"
         && d.staged_capable
     {
         // SAFETY: identical obligations to the legacy launch below; the geometry
@@ -8162,10 +8162,10 @@ fn fused_scan_siblings_to_raw_handle<R: cubecl::Runtime>(
     // parprefix is off (non-default config).
     #[cfg(feature = "gpu")]
     if is_device
-        && <R as cubecl::Runtime>::name(client) != "cpu"
+        && client.name() != "cpu"
         && scan_staged_enabled()
         && scan_variants_applicable(cfg)
-        && scan_parprefix_enabled(<R as cubecl::Runtime>::name(client))
+        && scan_parprefix_enabled(client.name())
         && d.staged_capable
     {
         SCAN_PARPREFIX_CNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -8188,16 +8188,16 @@ fn fused_scan_siblings_to_raw_handle<R: cubecl::Runtime>(
                     client,
                     CubeCount::Static(n as u32, 2, 1),
                     CubeDim::new_1d(SCAN_STAGED_CUBE_DIM),
-                    ArrayArg::from_raw_parts(hist_a_handle, buf_len),
-                    ArrayArg::from_raw_parts(hist_b_handle, buf_len),
-                    ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                    ArrayArg::from_raw_parts(h_slot, n),
-                    ArrayArg::from_raw_parts(h_numbin, n),
-                    ArrayArg::from_raw_parts(h_offset, n),
-                    ArrayArg::from_raw_parts(h_defbin, n),
-                    ArrayArg::from_raw_parts(h_skip, n),
-                    ArrayArg::from_raw_parts(h_rev, n),
-                    ArrayArg::from_raw_parts(h_fwd, n),
+                    BufferArg::from_raw_parts(hist_a_handle, buf_len),
+                    BufferArg::from_raw_parts(hist_b_handle, buf_len),
+                    BufferArg::from_raw_parts(h_out.clone(), out_len),
+                    BufferArg::from_raw_parts(h_slot, n),
+                    BufferArg::from_raw_parts(h_numbin, n),
+                    BufferArg::from_raw_parts(h_offset, n),
+                    BufferArg::from_raw_parts(h_defbin, n),
+                    BufferArg::from_raw_parts(h_skip, n),
+                    BufferArg::from_raw_parts(h_rev, n),
+                    BufferArg::from_raw_parts(h_fwd, n),
                     if use_l1 { 1u32 } else { 0u32 },
                     cfg.min_data_in_leaf,
                     cfg.min_sum_hessian_in_leaf,
@@ -8209,8 +8209,8 @@ fn fused_scan_siblings_to_raw_handle<R: cubecl::Runtime>(
                     min_gain_shift_b,
                     sum_gradient_b,
                     sum_hessian_b_bumped,
-                    ArrayArg::from_raw_parts(ranges.clone(), *ranges_len),
-                    ArrayArg::from_raw_parts(roles.clone(), *roles_len),
+                    BufferArg::from_raw_parts(ranges.clone(), *ranges_len),
+                    BufferArg::from_raw_parts(roles.clone(), *roles_len),
                     *split_slot,
                     *which_a,
                     *which_b,
@@ -8239,16 +8239,16 @@ fn fused_scan_siblings_to_raw_handle<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(cube_count, 1, 1),
                 CubeDim::new_1d(scan_w),
-                ArrayArg::from_raw_parts(hist_a_handle, buf_len),
-                ArrayArg::from_raw_parts(hist_b_handle, buf_len),
-                ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                ArrayArg::from_raw_parts(h_slot, n),
-                ArrayArg::from_raw_parts(h_numbin, n),
-                ArrayArg::from_raw_parts(h_offset, n),
-                ArrayArg::from_raw_parts(h_defbin, n),
-                ArrayArg::from_raw_parts(h_skip, n),
-                ArrayArg::from_raw_parts(h_rev, n),
-                ArrayArg::from_raw_parts(h_fwd, n),
+                BufferArg::from_raw_parts(hist_a_handle, buf_len),
+                BufferArg::from_raw_parts(hist_b_handle, buf_len),
+                BufferArg::from_raw_parts(h_out.clone(), out_len),
+                BufferArg::from_raw_parts(h_slot, n),
+                BufferArg::from_raw_parts(h_numbin, n),
+                BufferArg::from_raw_parts(h_offset, n),
+                BufferArg::from_raw_parts(h_defbin, n),
+                BufferArg::from_raw_parts(h_skip, n),
+                BufferArg::from_raw_parts(h_rev, n),
+                BufferArg::from_raw_parts(h_fwd, n),
                 if use_l1 { 1u32 } else { 0u32 },
                 cfg.min_data_in_leaf,
                 cfg.min_sum_hessian_in_leaf,
@@ -8286,16 +8286,16 @@ fn fused_scan_siblings_to_raw_handle<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(cube_count, 1, 1),
                 CubeDim::new_1d(scan_w),
-                ArrayArg::from_raw_parts(hist_a_handle, buf_len),
-                ArrayArg::from_raw_parts(hist_b_handle, buf_len),
-                ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                ArrayArg::from_raw_parts(h_slot, n),
-                ArrayArg::from_raw_parts(h_numbin, n),
-                ArrayArg::from_raw_parts(h_offset, n),
-                ArrayArg::from_raw_parts(h_defbin, n),
-                ArrayArg::from_raw_parts(h_skip, n),
-                ArrayArg::from_raw_parts(h_rev, n),
-                ArrayArg::from_raw_parts(h_fwd, n),
+                BufferArg::from_raw_parts(hist_a_handle, buf_len),
+                BufferArg::from_raw_parts(hist_b_handle, buf_len),
+                BufferArg::from_raw_parts(h_out.clone(), out_len),
+                BufferArg::from_raw_parts(h_slot, n),
+                BufferArg::from_raw_parts(h_numbin, n),
+                BufferArg::from_raw_parts(h_offset, n),
+                BufferArg::from_raw_parts(h_defbin, n),
+                BufferArg::from_raw_parts(h_skip, n),
+                BufferArg::from_raw_parts(h_rev, n),
+                BufferArg::from_raw_parts(h_fwd, n),
                 if use_l1 { 1u32 } else { 0u32 },
                 cfg.min_data_in_leaf,
                 cfg.min_sum_hessian_in_leaf,
@@ -8312,8 +8312,8 @@ fn fused_scan_siblings_to_raw_handle<R: cubecl::Runtime>(
                 min_gain_shift_b,
                 sum_gradient_b,
                 sum_hessian_b_bumped,
-                ArrayArg::from_raw_parts(ranges, ranges_len),
-                ArrayArg::from_raw_parts(roles, roles_len),
+                BufferArg::from_raw_parts(ranges, ranges_len),
+                BufferArg::from_raw_parts(roles, roles_len),
                 split_slot,
                 which_a,
                 which_b,
@@ -8352,8 +8352,8 @@ fn fused_scan_siblings_to_raw_handle<R: cubecl::Runtime>(
 #[cfg(feature = "gpu")]
 #[allow(clippy::type_complexity)]
 #[allow(clippy::too_many_arguments)]
-fn fused_subtract_scan_siblings_to_raw_handle<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn fused_subtract_scan_siblings_to_raw_handle<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     hist_smaller_handle: cubecl::server::Handle,
     hist_parent_handle: cubecl::server::Handle,
     buf_len: usize,
@@ -8381,8 +8381,8 @@ fn fused_subtract_scan_siblings_to_raw_handle<R: cubecl::Runtime>(
     // fails, signal fallback to the separate subtract + scan.
     let staged_capable = scan_staged_enabled()
         && scan_variants_applicable(cfg)
-        && !scan_pargain_enabled(<R as cubecl::Runtime>::name(client))
-        && <R as cubecl::Runtime>::name(client) != "cpu"
+        && !scan_pargain_enabled(client.name())
+        && client.name() != "cpu"
         && feats.iter().all(|f| (f.num_bin as usize) * 2 <= SCAN_STAGE_MAX_CELLS);
     if !staged_capable {
         return Ok(None);
@@ -8477,17 +8477,17 @@ fn fused_subtract_scan_siblings_to_raw_handle<R: cubecl::Runtime>(
                     client,
                     CubeCount::Static(n as u32, 2, 1),
                     CubeDim::new_1d(SCAN_OFFICIAL_CUBE_DIM),
-                    ArrayArg::from_raw_parts(hist_smaller_handle, buf_len),
-                    ArrayArg::from_raw_parts(hist_parent_handle, buf_len),
-                    ArrayArg::from_raw_parts(larger_out.clone(), buf_len),
-                    ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                    ArrayArg::from_raw_parts(h_slot, n),
-                    ArrayArg::from_raw_parts(h_numbin, n),
-                    ArrayArg::from_raw_parts(h_offset, n),
-                    ArrayArg::from_raw_parts(h_defbin, n),
-                    ArrayArg::from_raw_parts(h_skip, n),
-                    ArrayArg::from_raw_parts(h_rev, n),
-                    ArrayArg::from_raw_parts(h_fwd, n),
+                    BufferArg::from_raw_parts(hist_smaller_handle, buf_len),
+                    BufferArg::from_raw_parts(hist_parent_handle, buf_len),
+                    BufferArg::from_raw_parts(larger_out.clone(), buf_len),
+                    BufferArg::from_raw_parts(h_out.clone(), out_len),
+                    BufferArg::from_raw_parts(h_slot, n),
+                    BufferArg::from_raw_parts(h_numbin, n),
+                    BufferArg::from_raw_parts(h_offset, n),
+                    BufferArg::from_raw_parts(h_defbin, n),
+                    BufferArg::from_raw_parts(h_skip, n),
+                    BufferArg::from_raw_parts(h_rev, n),
+                    BufferArg::from_raw_parts(h_fwd, n),
                     if use_l1 { 1u32 } else { 0u32 },
                     cfg.min_data_in_leaf,
                     cfg.min_sum_hessian_in_leaf,
@@ -8502,8 +8502,8 @@ fn fused_subtract_scan_siblings_to_raw_handle<R: cubecl::Runtime>(
                     min_gain_shift_b,
                     sum_gradient_b,
                     sum_hessian_b_bumped,
-                    ArrayArg::from_raw_parts(ranges.clone(), *ranges_len),
-                    ArrayArg::from_raw_parts(roles.clone(), *roles_len),
+                    BufferArg::from_raw_parts(ranges.clone(), *ranges_len),
+                    BufferArg::from_raw_parts(roles.clone(), *roles_len),
                     *split_slot,
                     *parent_count,
                     n as u32,
@@ -8517,17 +8517,17 @@ fn fused_subtract_scan_siblings_to_raw_handle<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(n as u32, 2, 1),
                 CubeDim::new_1d(SCAN_OFFICIAL_CUBE_DIM),
-                ArrayArg::from_raw_parts(hist_smaller_handle, buf_len),
-                ArrayArg::from_raw_parts(hist_parent_handle, buf_len),
-                ArrayArg::from_raw_parts(larger_out.clone(), buf_len),
-                ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                ArrayArg::from_raw_parts(h_slot, n),
-                ArrayArg::from_raw_parts(h_numbin, n),
-                ArrayArg::from_raw_parts(h_offset, n),
-                ArrayArg::from_raw_parts(h_defbin, n),
-                ArrayArg::from_raw_parts(h_skip, n),
-                ArrayArg::from_raw_parts(h_rev, n),
-                ArrayArg::from_raw_parts(h_fwd, n),
+                BufferArg::from_raw_parts(hist_smaller_handle, buf_len),
+                BufferArg::from_raw_parts(hist_parent_handle, buf_len),
+                BufferArg::from_raw_parts(larger_out.clone(), buf_len),
+                BufferArg::from_raw_parts(h_out.clone(), out_len),
+                BufferArg::from_raw_parts(h_slot, n),
+                BufferArg::from_raw_parts(h_numbin, n),
+                BufferArg::from_raw_parts(h_offset, n),
+                BufferArg::from_raw_parts(h_defbin, n),
+                BufferArg::from_raw_parts(h_skip, n),
+                BufferArg::from_raw_parts(h_rev, n),
+                BufferArg::from_raw_parts(h_fwd, n),
                 if use_l1 { 1u32 } else { 0u32 },
                 cfg.min_data_in_leaf,
                 cfg.min_sum_hessian_in_leaf,
@@ -8558,17 +8558,17 @@ fn fused_subtract_scan_siblings_to_raw_handle<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(n as u32, 2, 1),
                 CubeDim::new_1d(SCAN_STAGED_CUBE_DIM),
-                ArrayArg::from_raw_parts(hist_smaller_handle, buf_len),
-                ArrayArg::from_raw_parts(hist_parent_handle, buf_len),
-                ArrayArg::from_raw_parts(larger_out.clone(), buf_len),
-                ArrayArg::from_raw_parts(h_out.clone(), out_len),
-                ArrayArg::from_raw_parts(h_slot, n),
-                ArrayArg::from_raw_parts(h_numbin, n),
-                ArrayArg::from_raw_parts(h_offset, n),
-                ArrayArg::from_raw_parts(h_defbin, n),
-                ArrayArg::from_raw_parts(h_skip, n),
-                ArrayArg::from_raw_parts(h_rev, n),
-                ArrayArg::from_raw_parts(h_fwd, n),
+                BufferArg::from_raw_parts(hist_smaller_handle, buf_len),
+                BufferArg::from_raw_parts(hist_parent_handle, buf_len),
+                BufferArg::from_raw_parts(larger_out.clone(), buf_len),
+                BufferArg::from_raw_parts(h_out.clone(), out_len),
+                BufferArg::from_raw_parts(h_slot, n),
+                BufferArg::from_raw_parts(h_numbin, n),
+                BufferArg::from_raw_parts(h_offset, n),
+                BufferArg::from_raw_parts(h_defbin, n),
+                BufferArg::from_raw_parts(h_skip, n),
+                BufferArg::from_raw_parts(h_rev, n),
+                BufferArg::from_raw_parts(h_fwd, n),
                 if use_l1 { 1u32 } else { 0u32 },
                 cfg.min_data_in_leaf,
                 cfg.min_sum_hessian_in_leaf,
@@ -8603,8 +8603,8 @@ fn fused_subtract_scan_siblings_to_raw_handle<R: cubecl::Runtime>(
 /// [`ComputeError::Runtime`] if either `out_leaf` is out of range.
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-pub fn find_best_splits_fused_siblings_subtract_reduce_into_leaves_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn find_best_splits_fused_siblings_subtract_reduce_into_leaves_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     hist_smaller_handle: cubecl::server::Handle,
     hist_parent_handle: cubecl::server::Handle,
     buf_len: usize,
@@ -8679,9 +8679,9 @@ pub fn find_best_splits_fused_siblings_subtract_reduce_into_leaves_on<R: cubecl:
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
 pub fn find_best_splits_fused_siblings_subtract_reduce_into_leaves_devcount_on<
-    R: cubecl::Runtime,
+    R: crate::compat::Runtime,
 >(
-    client: &cubecl::prelude::ComputeClient<R>,
+    client: &crate::compat::ComputeClient<R>,
     hist_smaller_handle: cubecl::server::Handle,
     hist_parent_handle: cubecl::server::Handle,
     buf_len: usize,
@@ -8772,8 +8772,8 @@ pub fn find_best_splits_fused_siblings_subtract_reduce_into_leaves_devcount_on<
 /// `real_feats.len() != feats.len()`, or [`ComputeError::Runtime`] if either `out_leaf` is out
 /// of range.
 #[allow(clippy::too_many_arguments)]
-pub fn find_best_splits_fused_siblings_reduce_into_leaves_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn find_best_splits_fused_siblings_reduce_into_leaves_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     hist_a_handle: cubecl::server::Handle,
     hist_b_handle: cubecl::server::Handle,
     buf_len: usize,
@@ -8859,8 +8859,8 @@ pub fn find_best_splits_fused_siblings_reduce_into_leaves_on<R: cubecl::Runtime>
 /// As [`find_best_splits_fused_siblings_reduce_into_leaves_on`]; plus a typed error if a
 /// non-GPU build reaches the device path.
 #[allow(clippy::too_many_arguments)]
-pub fn find_best_splits_fused_siblings_reduce_into_leaves_devcount_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn find_best_splits_fused_siblings_reduce_into_leaves_devcount_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     hist_a_handle: cubecl::server::Handle,
     hist_b_handle: cubecl::server::Handle,
     buf_len: usize,

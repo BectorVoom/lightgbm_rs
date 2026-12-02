@@ -138,7 +138,7 @@ pub(crate) fn route_to_left(
 /// out-of-range word index is clamped to `0` (the bitset is non-empty, `n >= 1`)
 /// and the result forced to `0` via `select` — no divergent control flow.
 #[cube]
-pub(crate) fn find_in_bitset(bits: &Array<u32>, n: u32, pos: u32) -> u32 {
+pub(crate) fn find_in_bitset(bits: &[u32], n: u32, pos: u32) -> u32 {
     let word = pos / 32;
     let safe_word = select(word >= n, 0u32, word);
     let raw = (bits[safe_word as usize] >> (pos % 32)) & 1u32;
@@ -158,7 +158,7 @@ pub(crate) fn route_to_left_categorical(
     min_bin: i32,
     max_bin: i32,
     most_freq_bin: i32,
-    bitset: &Array<u32>,
+    bitset: &[u32],
     bitset_len: u32,
 ) -> u32 {
     let offset = select(most_freq_bin == 0, 1i32, 0i32);
@@ -190,8 +190,8 @@ pub(crate) fn route_to_left_categorical(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn gen_data_to_left_kernel<B: Int>(
-    bins: &Array<B>,
-    to_left: &mut Array<u32>,
+    bins: &[B],
+    to_left: &mut [u32],
     min_bin: i32,
     max_bin: i32,
     default_bin: i32,
@@ -230,9 +230,9 @@ pub(crate) fn gen_data_to_left_kernel<B: Int>(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn gen_data_to_left_categorical_kernel<B: Int>(
-    bins: &Array<B>,
-    to_left: &mut Array<u32>,
-    bitset: &Array<u32>,
+    bins: &[B],
+    to_left: &mut [u32],
+    bitset: &[u32],
     min_bin: i32,
     max_bin: i32,
     most_freq_bin: i32,
@@ -261,10 +261,10 @@ pub(crate) fn gen_data_to_left_categorical_kernel<B: Int>(
 /// the cpu f64 anchor.
 #[cube(launch)]
 fn split_inner_scatter_kernel(
-    data_indices: &Array<u32>,
-    to_left: &Array<u32>,
-    excl_left_rank: &Array<u32>,
-    out: &mut Array<u32>,
+    data_indices: &[u32],
+    to_left: &[u32],
+    excl_left_rank: &[u32],
+    out: &mut [u32],
     to_left_total: u32,
     n: u32,
 ) {
@@ -287,9 +287,9 @@ fn split_inner_scatter_kernel(
 /// Independent, scatter-free per-row write; `di` indexes the FULL num_data map.
 #[cube(launch)]
 fn update_data_index_to_leaf_kernel(
-    data_indices: &Array<u32>,
-    to_left: &Array<u32>,
-    leaf_map: &mut Array<i32>,
+    data_indices: &[u32],
+    to_left: &[u32],
+    leaf_map: &mut [i32],
     left_leaf_index: i32,
     right_leaf_index: i32,
     n: u32,
@@ -669,8 +669,8 @@ pub(crate) fn scan_block_size(n: usize) -> u32 {
 /// inclusive (`PrepareOffset`) scans and the [`split_inner_scatter_kernel`]. The
 /// caller supplies `to_left` (from a numeric/categorical mark). Returns
 /// `(reordered, split_point)` — the stable permutation of `data_indices`.
-fn scatter_marked<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn scatter_marked<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     data_indices: &[u32],
     to_left: &[u32],
 ) -> Result<(Vec<u32>, usize), ComputeError> {
@@ -713,14 +713,14 @@ fn scatter_marked<R: cubecl::Runtime>(
     // `out[dest]` with `dest ∈ [0, n)` (a permutation index). cubecl unsafe
     // confined here.
     unsafe {
-        split_inner_scatter_kernel::launch::<R>(
+        split_inner_scatter_kernel::launch(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(cube_dim),
-            ArrayArg::from_raw_parts(h_di, n),
-            ArrayArg::from_raw_parts(h_tl, n),
-            ArrayArg::from_raw_parts(h_excl, n),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_di, n),
+            BufferArg::from_raw_parts(h_tl, n),
+            BufferArg::from_raw_parts(h_excl, n),
+            BufferArg::from_raw_parts(h_out.clone(), n),
             to_left_total,
             n as u32,
         );
@@ -739,8 +739,8 @@ fn scatter_marked<R: cubecl::Runtime>(
 /// # Errors
 /// As [`partition_leaf_stable`].
 #[allow(clippy::too_many_arguments)]
-pub fn partition_on_device<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn partition_on_device<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     bins: &BinColumn,
     data_indices: &[u32],
     num_bin: u32,
@@ -768,8 +768,8 @@ pub fn partition_on_device<R: cubecl::Runtime>(
 /// As [`partition_categorical_stable`]; also [`ComputeError::Runtime`] if the
 /// bitset is empty.
 #[allow(clippy::too_many_arguments)]
-pub fn partition_categorical_on_device<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn partition_categorical_on_device<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     bins: &BinColumn,
     data_indices: &[u32],
     num_bin: u32,
@@ -794,8 +794,8 @@ pub fn partition_categorical_on_device<R: cubecl::Runtime>(
 
 /// Launch the numeric mark kernel (native-width dispatch) and read back `to_left`.
 #[allow(clippy::too_many_arguments)]
-fn mark_numeric<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn mark_numeric<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     bins: &BinColumn,
     min_bin: u32,
     max_bin: u32,
@@ -816,12 +816,12 @@ fn mark_numeric<R: cubecl::Runtime>(
             // SAFETY: `h_bins` sized `n` native-width cells, `h_to_left` `n` u32
             // cells; both outlive the launch; the kernel bounds-guards `i < n`.
             unsafe {
-                gen_data_to_left_kernel::launch::<$w, R>(
+                gen_data_to_left_kernel::launch::<$w>(
                     client,
                     CubeCount::Static(cube_count, 1, 1),
                     CubeDim::new_1d(cube_dim),
-                    ArrayArg::from_raw_parts(h_bins, n),
-                    ArrayArg::from_raw_parts(h_to_left.clone(), n),
+                    BufferArg::from_raw_parts(h_bins, n),
+                    BufferArg::from_raw_parts(h_to_left.clone(), n),
                     min_bin as i32,
                     max_bin as i32,
                     default_bin as i32,
@@ -848,8 +848,8 @@ fn mark_numeric<R: cubecl::Runtime>(
 }
 
 /// Launch the categorical mark kernel (native-width dispatch) and read `to_left`.
-fn mark_categorical<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn mark_categorical<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     bins: &BinColumn,
     min_bin: u32,
     max_bin: u32,
@@ -871,13 +871,13 @@ fn mark_categorical<R: cubecl::Runtime>(
             // `bitset.len()`; all outlive the launch; kernel guards `i < n` and
             // `find_in_bitset` guards the word index.
             unsafe {
-                gen_data_to_left_categorical_kernel::launch::<$w, R>(
+                gen_data_to_left_categorical_kernel::launch::<$w>(
                     client,
                     CubeCount::Static(cube_count, 1, 1),
                     CubeDim::new_1d(cube_dim),
-                    ArrayArg::from_raw_parts(h_bins, n),
-                    ArrayArg::from_raw_parts(h_to_left.clone(), n),
-                    ArrayArg::from_raw_parts(h_bitset.clone(), bitset.len()),
+                    BufferArg::from_raw_parts(h_bins, n),
+                    BufferArg::from_raw_parts(h_to_left.clone(), n),
+                    BufferArg::from_raw_parts(h_bitset.clone(), bitset.len()),
                     min_bin as i32,
                     max_bin as i32,
                     most_freq_bin as i32,
@@ -904,8 +904,8 @@ fn mark_categorical<R: cubecl::Runtime>(
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if `data_indices.len() != to_left.len()`, or
 /// [`ComputeError::Runtime`] if any `data_index >= num_data`.
-pub fn update_data_index_to_leaf_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn update_data_index_to_leaf_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     data_indices: &[u32],
     to_left: &[u32],
     num_data: usize,
@@ -940,13 +940,13 @@ pub fn update_data_index_to_leaf_on<R: cubecl::Runtime>(
     // SAFETY: `h_di`/`h_tl` sized `n`, `h_map` sized `num_data`; all outlive the
     // launch; kernel guards `i < n`; every `data_indices[i] < num_data` (checked).
     unsafe {
-        update_data_index_to_leaf_kernel::launch::<R>(
+        update_data_index_to_leaf_kernel::launch(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(cube_dim),
-            ArrayArg::from_raw_parts(h_di, n),
-            ArrayArg::from_raw_parts(h_tl, n),
-            ArrayArg::from_raw_parts(h_map.clone(), num_data),
+            BufferArg::from_raw_parts(h_di, n),
+            BufferArg::from_raw_parts(h_tl, n),
+            BufferArg::from_raw_parts(h_map.clone(), num_data),
             left_leaf_index,
             right_leaf_index,
             n as u32,

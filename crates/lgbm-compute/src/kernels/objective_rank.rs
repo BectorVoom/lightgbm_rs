@@ -38,6 +38,7 @@
 //!
 //! Numerically faithful to `crates/lgbm-objective/src/rank.rs`.
 
+use crate::compat::ComputeClient;
 use cubecl::prelude::*;
 
 use crate::error::ComputeError;
@@ -122,7 +123,7 @@ fn validate_query_boundaries(qb: &[i32], num_data: usize) -> Result<usize, Compu
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn get_sigmoid_dev(
-    table: &Array<f64>,
+    table: &[f64],
     score: f64,
     min_in: f64,
     max_in: f64,
@@ -149,16 +150,16 @@ fn get_sigmoid_dev(
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn lambdarank_body(
-    scores: &Array<f64>,
-    labels: &Array<f64>,
-    sorted_idx: &Array<i32>,
-    query_boundaries: &Array<i32>,
-    inverse_max_dcgs: &Array<f64>,
-    discounts: &Array<f64>,
-    label_gain: &Array<f64>,
-    sigmoid_table: &Array<f64>,
-    grad: &mut Array<f32>,
-    hess: &mut Array<f32>,
+    scores: &[f64],
+    labels: &[f64],
+    sorted_idx: &[i32],
+    query_boundaries: &[i32],
+    inverse_max_dcgs: &[f64],
+    discounts: &[f64],
+    label_gain: &[f64],
+    sigmoid_table: &[f64],
+    grad: &mut [f32],
+    hess: &mut [f32],
     num_queries: u32,
     sigmoid: f64,
     trunc: u32,
@@ -265,16 +266,16 @@ fn lambdarank_body(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn lambdarank_kernel_shared_f64(
-    scores: &Array<f64>,
-    labels: &Array<f64>,
-    sorted_idx: &Array<i32>,
-    query_boundaries: &Array<i32>,
-    inverse_max_dcgs: &Array<f64>,
-    discounts: &Array<f64>,
-    label_gain: &Array<f64>,
-    sigmoid_table: &Array<f64>,
-    grad: &mut Array<f32>,
-    hess: &mut Array<f32>,
+    scores: &[f64],
+    labels: &[f64],
+    sorted_idx: &[i32],
+    query_boundaries: &[i32],
+    inverse_max_dcgs: &[f64],
+    discounts: &[f64],
+    label_gain: &[f64],
+    sigmoid_table: &[f64],
+    grad: &mut [f32],
+    hess: &mut [f32],
     num_queries: u32,
     sigmoid: f64,
     trunc: u32,
@@ -300,16 +301,16 @@ fn lambdarank_kernel_shared_f64(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn lambdarank_kernel_sorted_f64(
-    scores: &Array<f64>,
-    labels: &Array<f64>,
-    sorted_idx: &Array<i32>,
-    query_boundaries: &Array<i32>,
-    inverse_max_dcgs: &Array<f64>,
-    discounts: &Array<f64>,
-    label_gain: &Array<f64>,
-    sigmoid_table: &Array<f64>,
-    grad: &mut Array<f32>,
-    hess: &mut Array<f32>,
+    scores: &[f64],
+    labels: &[f64],
+    sorted_idx: &[i32],
+    query_boundaries: &[i32],
+    inverse_max_dcgs: &[f64],
+    discounts: &[f64],
+    label_gain: &[f64],
+    sigmoid_table: &[f64],
+    grad: &mut [f32],
+    hess: &mut [f32],
     num_queries: u32,
     sigmoid: f64,
     trunc: u32,
@@ -344,7 +345,7 @@ fn lambdarank_kernel_sorted_f64(
 /// # Errors
 /// [`ComputeError`] if `labels`/`query_boundaries` are malformed at the V5 boundary.
 #[allow(clippy::too_many_arguments)]
-pub fn lambdarank_get_gradients_on<R: cubecl::Runtime>(
+pub fn lambdarank_get_gradients_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores: &[f64],
     labels: &[f32],
@@ -377,7 +378,7 @@ pub fn lambdarank_get_gradients_on<R: cubecl::Runtime>(
 /// large query into an unverified path — it errors instead. Callers needing true
 /// `>1024`-item queries must wait on the deferred multi-block sort.
 #[allow(clippy::too_many_arguments)]
-pub fn lambdarank_get_gradients_sorted_on<R: cubecl::Runtime>(
+pub fn lambdarank_get_gradients_sorted_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores: &[f64],
     labels: &[f32],
@@ -396,7 +397,7 @@ pub fn lambdarank_get_gradients_sorted_on<R: cubecl::Runtime>(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn lambdarank_impl<R: cubecl::Runtime>(
+fn lambdarank_impl<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores: &[f64],
     labels: &[f32],
@@ -511,16 +512,16 @@ fn lambdarank_impl<R: cubecl::Runtime>(
         if max_item_gt_1024 {
             lambdarank_kernel_sorted_f64::launch_unchecked(
                 client, cc, cd,
-                ArrayArg::from_raw_parts(h_scores, n),
-                ArrayArg::from_raw_parts(h_labels, n),
-                ArrayArg::from_raw_parts(h_sorted, n),
-                ArrayArg::from_raw_parts(h_qb, num_queries + 1),
-                ArrayArg::from_raw_parts(h_inv, num_queries),
-                ArrayArg::from_raw_parts(h_disc, discounts.len()),
-                ArrayArg::from_raw_parts(h_gain, label_gain.len()),
-                ArrayArg::from_raw_parts(h_table, SIGMOID_BINS),
-                ArrayArg::from_raw_parts(h_grad.clone(), n),
-                ArrayArg::from_raw_parts(h_hess.clone(), n),
+                BufferArg::from_raw_parts(h_scores, n),
+                BufferArg::from_raw_parts(h_labels, n),
+                BufferArg::from_raw_parts(h_sorted, n),
+                BufferArg::from_raw_parts(h_qb, num_queries + 1),
+                BufferArg::from_raw_parts(h_inv, num_queries),
+                BufferArg::from_raw_parts(h_disc, discounts.len()),
+                BufferArg::from_raw_parts(h_gain, label_gain.len()),
+                BufferArg::from_raw_parts(h_table, SIGMOID_BINS),
+                BufferArg::from_raw_parts(h_grad.clone(), n),
+                BufferArg::from_raw_parts(h_hess.clone(), n),
                 num_queries as u32,
                 sigmoid, truncation_level as u32, norm_flag, norm_eps,
                 sig_min, sig_max, sig_factor, sig_bins_m1,
@@ -528,16 +529,16 @@ fn lambdarank_impl<R: cubecl::Runtime>(
         } else {
             lambdarank_kernel_shared_f64::launch_unchecked(
                 client, cc, cd,
-                ArrayArg::from_raw_parts(h_scores, n),
-                ArrayArg::from_raw_parts(h_labels, n),
-                ArrayArg::from_raw_parts(h_sorted, n),
-                ArrayArg::from_raw_parts(h_qb, num_queries + 1),
-                ArrayArg::from_raw_parts(h_inv, num_queries),
-                ArrayArg::from_raw_parts(h_disc, discounts.len()),
-                ArrayArg::from_raw_parts(h_gain, label_gain.len()),
-                ArrayArg::from_raw_parts(h_table, SIGMOID_BINS),
-                ArrayArg::from_raw_parts(h_grad.clone(), n),
-                ArrayArg::from_raw_parts(h_hess.clone(), n),
+                BufferArg::from_raw_parts(h_scores, n),
+                BufferArg::from_raw_parts(h_labels, n),
+                BufferArg::from_raw_parts(h_sorted, n),
+                BufferArg::from_raw_parts(h_qb, num_queries + 1),
+                BufferArg::from_raw_parts(h_inv, num_queries),
+                BufferArg::from_raw_parts(h_disc, discounts.len()),
+                BufferArg::from_raw_parts(h_gain, label_gain.len()),
+                BufferArg::from_raw_parts(h_table, SIGMOID_BINS),
+                BufferArg::from_raw_parts(h_grad.clone(), n),
+                BufferArg::from_raw_parts(h_hess.clone(), n),
                 num_queries as u32,
                 sigmoid, truncation_level as u32, norm_flag, norm_eps,
                 sig_min, sig_max, sig_factor, sig_bins_m1,
@@ -563,14 +564,14 @@ fn lambdarank_impl<R: cubecl::Runtime>(
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn rank_xendcg_body(
-    scores: &Array<f64>,
-    two_pow_label: &Array<f64>,
-    gamma: &Array<f32>,
-    query_boundaries: &Array<i32>,
-    rho_buf: &mut Array<f64>,
-    params_buf: &mut Array<f64>,
-    grad: &mut Array<f32>,
-    hess: &mut Array<f64>,
+    scores: &[f64],
+    two_pow_label: &[f64],
+    gamma: &[f32],
+    query_boundaries: &[i32],
+    rho_buf: &mut [f64],
+    params_buf: &mut [f64],
+    grad: &mut [f32],
+    hess: &mut [f64],
     num_queries: u32,
     k_eps: f64,
 ) {
@@ -669,14 +670,14 @@ fn rank_xendcg_body(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn rank_xendcg_kernel_shared_f64(
-    scores: &Array<f64>,
-    two_pow_label: &Array<f64>,
-    gamma: &Array<f32>,
-    query_boundaries: &Array<i32>,
-    rho_buf: &mut Array<f64>,
-    params_buf: &mut Array<f64>,
-    grad: &mut Array<f32>,
-    hess: &mut Array<f64>,
+    scores: &[f64],
+    two_pow_label: &[f64],
+    gamma: &[f32],
+    query_boundaries: &[i32],
+    rho_buf: &mut [f64],
+    params_buf: &mut [f64],
+    grad: &mut [f32],
+    hess: &mut [f64],
     num_queries: u32,
     k_eps: f64,
 ) {
@@ -696,14 +697,14 @@ fn rank_xendcg_kernel_shared_f64(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn rank_xendcg_kernel_global_f64(
-    scores: &Array<f64>,
-    two_pow_label: &Array<f64>,
-    gamma: &Array<f32>,
-    query_boundaries: &Array<i32>,
-    rho_buf: &mut Array<f64>,
-    params_buf: &mut Array<f64>,
-    grad: &mut Array<f32>,
-    hess: &mut Array<f64>,
+    scores: &[f64],
+    two_pow_label: &[f64],
+    gamma: &[f32],
+    query_boundaries: &[i32],
+    rho_buf: &mut [f64],
+    params_buf: &mut [f64],
+    grad: &mut [f32],
+    hess: &mut [f64],
     num_queries: u32,
     k_eps: f64,
 ) {
@@ -718,7 +719,7 @@ fn rank_xendcg_kernel_global_f64(
 /// rows (rank.rs:482-487; the exact consumption proven by
 /// `rank_parity::rank_xendcg_objseed_rng_replay`). Returns the length-`num_data`
 /// gamma vector.
-fn draw_gammas<R: cubecl::Runtime>(
+fn draw_gammas<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     seed: i32,
     query_boundaries: &[i32],
@@ -746,7 +747,7 @@ fn draw_gammas<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// [`ComputeError`] on a malformed `labels`/`query_boundaries` at the V5 boundary.
-pub fn rank_xendcg_get_gradients_on<R: cubecl::Runtime>(
+pub fn rank_xendcg_get_gradients_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores: &[f64],
     labels: &[f32],
@@ -768,7 +769,7 @@ pub fn rank_xendcg_get_gradients_on<R: cubecl::Runtime>(
 /// race-free by the shared-vs-global bit-exact guard, but ONLY on the spine corpus —
 /// there is no genuinely-large (`>2048`-item) captured golden. The aliasing is correct
 /// by construction (same-index read-before-write), not by large-item golden parity.
-pub fn rank_xendcg_get_gradients_global_on<R: cubecl::Runtime>(
+pub fn rank_xendcg_get_gradients_global_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores: &[f64],
     labels: &[f32],
@@ -778,7 +779,7 @@ pub fn rank_xendcg_get_gradients_global_on<R: cubecl::Runtime>(
     rank_xendcg_impl(client, scores, labels, query_boundaries, seed, true)
 }
 
-fn rank_xendcg_impl<R: cubecl::Runtime>(
+fn rank_xendcg_impl<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores: &[f64],
     labels: &[f32],
@@ -831,14 +832,14 @@ fn rank_xendcg_impl<R: cubecl::Runtime>(
         if global_memory {
             rank_xendcg_kernel_global_f64::launch_unchecked(
                 client, cc, cd,
-                ArrayArg::from_raw_parts(h_scores, n),
-                ArrayArg::from_raw_parts(h_two_pow, n),
-                ArrayArg::from_raw_parts(h_gamma, n),
-                ArrayArg::from_raw_parts(h_qb, num_queries + 1),
-                ArrayArg::from_raw_parts(h_hess.clone(), n), // rho_buf aliases hess.
-                ArrayArg::from_raw_parts(h_params, n),
-                ArrayArg::from_raw_parts(h_grad.clone(), n),
-                ArrayArg::from_raw_parts(h_hess.clone(), n),
+                BufferArg::from_raw_parts(h_scores, n),
+                BufferArg::from_raw_parts(h_two_pow, n),
+                BufferArg::from_raw_parts(h_gamma, n),
+                BufferArg::from_raw_parts(h_qb, num_queries + 1),
+                BufferArg::from_raw_parts(h_hess.clone(), n), // rho_buf aliases hess.
+                BufferArg::from_raw_parts(h_params, n),
+                BufferArg::from_raw_parts(h_grad.clone(), n),
+                BufferArg::from_raw_parts(h_hess.clone(), n),
                 num_queries as u32,
                 k_eps,
             );
@@ -846,14 +847,14 @@ fn rank_xendcg_impl<R: cubecl::Runtime>(
             let h_rho = client.empty(n * core::mem::size_of::<f64>());
             rank_xendcg_kernel_shared_f64::launch_unchecked(
                 client, cc, cd,
-                ArrayArg::from_raw_parts(h_scores, n),
-                ArrayArg::from_raw_parts(h_two_pow, n),
-                ArrayArg::from_raw_parts(h_gamma, n),
-                ArrayArg::from_raw_parts(h_qb, num_queries + 1),
-                ArrayArg::from_raw_parts(h_rho, n),
-                ArrayArg::from_raw_parts(h_params, n),
-                ArrayArg::from_raw_parts(h_grad.clone(), n),
-                ArrayArg::from_raw_parts(h_hess.clone(), n),
+                BufferArg::from_raw_parts(h_scores, n),
+                BufferArg::from_raw_parts(h_two_pow, n),
+                BufferArg::from_raw_parts(h_gamma, n),
+                BufferArg::from_raw_parts(h_qb, num_queries + 1),
+                BufferArg::from_raw_parts(h_rho, n),
+                BufferArg::from_raw_parts(h_params, n),
+                BufferArg::from_raw_parts(h_grad.clone(), n),
+                BufferArg::from_raw_parts(h_hess.clone(), n),
                 num_queries as u32,
                 k_eps,
             );

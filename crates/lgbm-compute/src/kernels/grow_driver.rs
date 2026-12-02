@@ -282,7 +282,7 @@ fn grow_drain_enabled() -> bool {
 /// blocking readback. No-op unless BOTH gates are on — never active in the default
 /// build/tests (parity-neutral; it only waits, never mutates).
 #[inline]
-fn grow_drain<R: cubecl::Runtime>(client: &cubecl::prelude::ComputeClient<R>) {
+fn grow_drain<R: crate::compat::Runtime>(client: &crate::compat::ComputeClient<R>) {
     if launch_prof_enabled() && grow_drain_enabled() {
         let _ = cubecl::future::block_on(client.sync());
     }
@@ -798,8 +798,8 @@ pub struct LeafMapStep<'a> {
 /// # Errors
 /// [`ComputeError`] from [`update_data_index_to_leaf_on`] (length mismatch, or a
 /// `data_index >= num_data`).
-pub fn build_leaf_map_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn build_leaf_map_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     num_data: usize,
     init_leaf: i32,
     steps: &[LeafMapStep<'_>],
@@ -1018,8 +1018,8 @@ fn compact_histogram(hist: &mut [f64], offset: i32) {
 /// DIRECTLY constructing each feature's raw histogram over the leaf's rows
 /// ([`construct_histograms_f64_on`]), then FixHistogram + compacting each
 /// feature region in place. `slot_off[fpos]` is the feature's start cell.
-fn build_leaf_hist<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn build_leaf_hist<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     features: &[GrowFeature],
     gradients: &[f32],
     hessians: &[f32],
@@ -1065,8 +1065,8 @@ fn build_leaf_hist<R: cubecl::Runtime>(
 /// the ONE `+2*kEpsilon` `sum_h` bump HERE (via [`bump_sum_hessian_cat`]) before the
 /// evaluator sees it, mirroring host `learner.rs:2760`. The numeric finder bumps
 /// internally, so numeric passes RAW `sum_h` (unchanged).
-fn scan_leaf<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn scan_leaf<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     features: &[GrowFeature],
     hist: &[f64],
     sum_g: f64,
@@ -1180,7 +1180,7 @@ fn scan_leaf<R: cubecl::Runtime>(
 /// `num_leaves`.
 pub fn grow_tree_on_device_driver<B, R>(
     backend: &B,
-    client: &cubecl::prelude::ComputeClient<R>,
+    client: &crate::compat::ComputeClient<R>,
     gradients: &[f32],
     hessians: &[f32],
     features: &[GrowFeature],
@@ -1189,7 +1189,7 @@ pub fn grow_tree_on_device_driver<B, R>(
 ) -> Result<(lgbm_model::Tree, LeafPartitionLayout), ComputeError>
 where
     B: crate::Backend<Runtime = R>,
-    R: cubecl::Runtime,
+    R: crate::compat::Runtime,
 {
     grow_tree_on_device_driver_with_cfg(
         backend,
@@ -1218,7 +1218,7 @@ where
 /// `num_leaves`.
 pub fn grow_tree_on_device_driver_with_cfg<B, R>(
     backend: &B,
-    client: &cubecl::prelude::ComputeClient<R>,
+    client: &crate::compat::ComputeClient<R>,
     gradients: &[f32],
     hessians: &[f32],
     features: &[GrowFeature],
@@ -1228,7 +1228,7 @@ pub fn grow_tree_on_device_driver_with_cfg<B, R>(
 ) -> Result<(lgbm_model::Tree, LeafPartitionLayout), ComputeError>
 where
     B: crate::Backend<Runtime = R>,
-    R: cubecl::Runtime,
+    R: crate::compat::Runtime,
 {
     if num_leaves < 1 {
         return Err(ComputeError::Runtime {
@@ -1690,7 +1690,7 @@ where
 /// envelope on hip (NEVER bit-exact to a second GPU f32 path).
 ///
 /// Static geometry only — never a dynamic (device-derived) launch count.
-pub struct ResidentScore<R: cubecl::Runtime> {
+pub struct ResidentScore<R: crate::compat::Runtime> {
     /// The resident `num_data`-length f64 score accumulator (§11 `cuda_score_`), zeroed
     /// at construction and accumulated in place across trees.
     score: cubecl::server::Handle,
@@ -1724,10 +1724,10 @@ pub struct GradResidency {
     pub hess: cubecl::server::Handle,
 }
 
-impl<R: cubecl::Runtime> ResidentScore<R> {
+impl<R: crate::compat::Runtime> ResidentScore<R> {
     /// Allocate a zeroed resident f64 score buffer of `num_data` rows on the device.
     #[must_use]
-    pub fn new(client: &cubecl::prelude::ComputeClient<R>, num_data: usize) -> Self {
+    pub fn new(client: &crate::compat::ComputeClient<R>, num_data: usize) -> Self {
         use cubecl::prelude::CubeElement;
         let init = vec![0.0f64; num_data];
         let score = client.create_from_slice(f64::as_bytes(&init));
@@ -1748,7 +1748,7 @@ impl<R: cubecl::Runtime> ResidentScore<R> {
     /// host round-trip the on-device grad/hess branch (`gbdt.rs:679`) then reads from
     /// directly. `scores` is `[num_data]` (the single-class `num_class==1` envelope).
     #[must_use]
-    pub fn from_host_scores(client: &cubecl::prelude::ComputeClient<R>, scores: &[f64]) -> Self {
+    pub fn from_host_scores(client: &crate::compat::ComputeClient<R>, scores: &[f64]) -> Self {
         use cubecl::prelude::CubeElement;
         let score = client.create_from_slice(f64::as_bytes(scores));
         Self {
@@ -1769,7 +1769,7 @@ impl<R: cubecl::Runtime> ResidentScore<R> {
     /// [`ComputeError::LengthMismatch`] if `labels.len() != self.num_data`.
     pub fn grad_residency(
         &self,
-        client: &cubecl::prelude::ComputeClient<R>,
+        client: &crate::compat::ComputeClient<R>,
         labels: &[f32],
     ) -> Result<&GradResidency, ComputeError> {
         use cubecl::prelude::CubeElement;
@@ -1816,7 +1816,7 @@ impl<R: cubecl::Runtime> ResidentScore<R> {
     /// `leaf_begin`/`leaf_count`.
     pub fn add_tree_on_device(
         &mut self,
-        client: &cubecl::prelude::ComputeClient<R>,
+        client: &crate::compat::ComputeClient<R>,
         layout: &LeafPartitionLayout,
         leaf_values: &[f64],
     ) -> Result<(), ComputeError> {
@@ -1841,7 +1841,7 @@ impl<R: cubecl::Runtime> ResidentScore<R> {
     /// As [`add_tree_on_device`].
     pub fn add_tree_on_device_parts(
         &mut self,
-        client: &cubecl::prelude::ComputeClient<R>,
+        client: &crate::compat::ComputeClient<R>,
         num_data: usize,
         indices: &[u32],
         leaf_begin: &[i32],
@@ -1886,7 +1886,7 @@ impl<R: cubecl::Runtime> ResidentScore<R> {
     /// buffer back to host ONCE. The host calls this only when it genuinely needs the
     /// score, NOT every tree — the whole point of the residency.
     #[must_use]
-    pub fn read_resident_score(&self, client: &cubecl::prelude::ComputeClient<R>) -> Vec<f64> {
+    pub fn read_resident_score(&self, client: &crate::compat::ComputeClient<R>) -> Vec<f64> {
         use cubecl::prelude::CubeElement;
         f64::from_bytes(&client.read_one_unchecked(self.score.clone())).to_vec()
     }
@@ -1901,8 +1901,8 @@ impl<R: cubecl::Runtime> ResidentScore<R> {
 /// consume the resident grad/hess Handles directly (no readback); this host readback is
 /// the correctness bridge for the host-learner path and the cpu-anchor parity gate.
 #[must_use]
-pub fn read_handle_f32<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn read_handle_f32<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     handle: &cubecl::server::Handle,
 ) -> Vec<f32> {
     use cubecl::prelude::CubeElement;
@@ -1951,8 +1951,8 @@ pub fn read_handle_f32<R: cubecl::Runtime>(
 /// [`ComputeError::LengthMismatch`] if a leaf group (`leaf_begin + leaf_count`) overruns
 /// `indices` or `layout` has more leaves than `leaf_values`; [`ComputeError::Runtime`] on
 /// a negative `leaf_begin`/`leaf_count`.
-pub fn add_prediction_to_score_on_device_resident<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn add_prediction_to_score_on_device_resident<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     layout: &LeafPartitionLayout,
     leaf_values: &[f64],
 ) -> Result<Vec<f64>, ComputeError> {
@@ -2190,7 +2190,7 @@ fn check_tree_leaves_finite(tree: &lgbm_model::Tree) -> Result<(), ComputeError>
 #[allow(clippy::too_many_arguments)]
 fn scan_resident_and_argmax<B, R>(
     backend: &B,
-    client: &cubecl::prelude::ComputeClient<R>,
+    client: &crate::compat::ComputeClient<R>,
     slot: usize,
     slot_len: usize,
     feats: &[BatchedSplitFeature],
@@ -2202,7 +2202,7 @@ fn scan_resident_and_argmax<B, R>(
 ) -> Result<(SplitInfo, i32), ComputeError>
 where
     B: crate::Backend<Runtime = R>,
-    R: cubecl::Runtime,
+    R: crate::compat::Runtime,
 {
     #[allow(clippy::neg_cmp_op_on_partial_ord)]
     if !(sum_h > 0.0) || num_data_in_leaf <= 0 {
@@ -2259,7 +2259,7 @@ where
 #[allow(clippy::too_many_arguments)]
 fn partition_resident_range<B, R>(
     backend: &B,
-    client: &cubecl::prelude::ComputeClient<R>,
+    client: &crate::compat::ComputeClient<R>,
     perm_range: &mut [u32],
     f: &GrowFeature,
     best: &SplitInfo,
@@ -2272,7 +2272,7 @@ fn partition_resident_range<B, R>(
 ) -> Result<usize, ComputeError>
 where
     B: crate::Backend<Runtime = R>,
-    R: cubecl::Runtime,
+    R: crate::compat::Runtime,
 {
     let (reordered, split_point) = if backend.prefers_host_partition() {
         // HOST route (fused): returns the reordered GLOBAL row ids directly.
@@ -2396,7 +2396,7 @@ fn real_feat_of(features: &[GrowFeature], fpos: i32) -> i32 {
 #[cfg_attr(not(feature = "gpu"), allow(dead_code))]
 fn reduce_winner_into_frontier<B, R>(
     backend: &B,
-    client: &cubecl::prelude::ComputeClient<R>,
+    client: &crate::compat::ComputeClient<R>,
     frontier: &crate::DeviceFrontier<R>,
     leaf: usize,
     winner: &SplitInfo,
@@ -2404,7 +2404,7 @@ fn reduce_winner_into_frontier<B, R>(
 ) -> Result<(), ComputeError>
 where
     B: crate::Backend<Runtime = R>,
-    R: cubecl::Runtime,
+    R: crate::compat::Runtime,
 {
     // `SplitInfo::none()` carries `gain == NEG_INFINITY` — a no-valid-split leaf reduces as
     // `is_valid = false` so the §8.3 pick skips it (exactly as the host guard `best_fpos < 0`).
@@ -2469,7 +2469,7 @@ where
 #[allow(clippy::too_many_arguments)]
 fn grow_tree_on_device_resident<B, R>(
     backend: &B,
-    client: &cubecl::prelude::ComputeClient<R>,
+    client: &crate::compat::ComputeClient<R>,
     gradients: &[f32],
     hessians: &[f32],
     features: &[GrowFeature],
@@ -2479,7 +2479,7 @@ fn grow_tree_on_device_resident<B, R>(
 ) -> Result<(lgbm_model::Tree, LeafPartitionLayout), ComputeError>
 where
     B: crate::Backend<Runtime = R>,
-    R: cubecl::Runtime,
+    R: crate::compat::Runtime,
 {
     let num_data = gradients.len();
     let min_data = cfg.min_data_in_leaf;
@@ -3009,7 +3009,7 @@ where
                 }
                 bump_partition_resident();
                 if crate::kernels::partition::partition_fuse_bc_smem_enabled()
-                    && <R as cubecl::Runtime>::name(client) != "cpu"
+                    && client.name() != "cpu"
                 {
                     bump_partition_bc_smem();
                 }
@@ -3302,7 +3302,7 @@ where
                 // POSITIVE proof the SMEM BC-fusion (2-launch, real-device) arm ran —
                 // distinguishes it from the redundant-sum fusion + the 3-launch default.
                 if crate::kernels::partition::partition_fuse_bc_smem_enabled()
-                    && <R as cubecl::Runtime>::name(client) != "cpu"
+                    && client.name() != "cpu"
                 {
                     bump_partition_bc_smem();
                 }

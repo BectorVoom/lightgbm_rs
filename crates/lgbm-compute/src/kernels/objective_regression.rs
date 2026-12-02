@@ -38,6 +38,7 @@
 //! one-block-per-leaf result (same sort, same percentile index math).
 
 use cubecl::prelude::*;
+use crate::compat::ComputeClient;
 use cubecl::server::Handle;
 
 use crate::error::ComputeError;
@@ -94,11 +95,11 @@ fn sign_f<F: Float>(x: F) -> F {
 #[cube]
 #[allow(unused_assignments, clippy::too_many_arguments)]
 fn grad_hess_body<F: Float>(
-    scores: &Array<F>,
-    labels: &Array<F>,
-    weights: &Array<F>,
-    grad: &mut Array<F>,
-    hess: &mut Array<F>,
+    scores: &[F],
+    labels: &[F],
+    weights: &[F],
+    grad: &mut [F],
+    hess: &mut [F],
     param: F,
     #[comptime] objective_tag: u32,
     #[comptime] use_weight: bool,
@@ -166,11 +167,11 @@ fn grad_hess_body<F: Float>(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn grad_hess_kernel_f64(
-    scores: &Array<f64>,
-    labels: &Array<f64>,
-    weights: &Array<f64>,
-    grad: &mut Array<f64>,
-    hess: &mut Array<f64>,
+    scores: &[f64],
+    labels: &[f64],
+    weights: &[f64],
+    grad: &mut [f64],
+    hess: &mut [f64],
     param: f64,
     #[comptime] objective_tag: u32,
     #[comptime] use_weight: bool,
@@ -190,11 +191,11 @@ fn grad_hess_kernel_f64(
 #[cube(launch_unchecked)]
 #[allow(unused_assignments, clippy::too_many_arguments)]
 fn grad_hess_resident_kernel_f32(
-    scores: &Array<f64>,
-    labels: &Array<f64>,
-    weights: &Array<f64>,
-    grad: &mut Array<f32>,
-    hess: &mut Array<f32>,
+    scores: &[f64],
+    labels: &[f64],
+    weights: &[f64],
+    grad: &mut [f32],
+    hess: &mut [f32],
     param: f64,
     #[comptime] objective_tag: u32,
     #[comptime] use_weight: bool,
@@ -269,7 +270,7 @@ fn validate_gh(scores: usize, labels: usize, weights: Option<usize>) -> Result<(
 ///
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if the slices disagree in length.
-pub fn get_gradients_on<R: cubecl::Runtime>(
+pub fn get_gradients_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     objective_tag: u32,
     scores: &[f64],
@@ -311,11 +312,11 @@ pub fn get_gradients_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(cube_dim),
-            ArrayArg::from_raw_parts(h_scores, n),
-            ArrayArg::from_raw_parts(h_labels, n),
-            ArrayArg::from_raw_parts(h_weights, w_len),
-            ArrayArg::from_raw_parts(h_grad.clone(), n),
-            ArrayArg::from_raw_parts(h_hess.clone(), n),
+            BufferArg::from_raw_parts(h_scores, n),
+            BufferArg::from_raw_parts(h_labels, n),
+            BufferArg::from_raw_parts(h_weights, w_len),
+            BufferArg::from_raw_parts(h_grad.clone(), n),
+            BufferArg::from_raw_parts(h_hess.clone(), n),
             param,
             objective_tag,
             use_weight,
@@ -347,7 +348,7 @@ pub fn get_gradients_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if `labels`/`weights` disagree with `num_data`.
-pub fn get_gradients_resident_on<R: cubecl::Runtime>(
+pub fn get_gradients_resident_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     objective_tag: u32,
     scores_handle: &Handle,
@@ -389,11 +390,11 @@ pub fn get_gradients_resident_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(cube_dim),
-            ArrayArg::from_raw_parts(scores_handle.clone(), num_data),
-            ArrayArg::from_raw_parts(h_labels, num_data),
-            ArrayArg::from_raw_parts(h_weights, w_len),
-            ArrayArg::from_raw_parts(h_grad.clone(), num_data),
-            ArrayArg::from_raw_parts(h_hess.clone(), num_data),
+            BufferArg::from_raw_parts(scores_handle.clone(), num_data),
+            BufferArg::from_raw_parts(h_labels, num_data),
+            BufferArg::from_raw_parts(h_weights, w_len),
+            BufferArg::from_raw_parts(h_grad.clone(), num_data),
+            BufferArg::from_raw_parts(h_hess.clone(), num_data),
             param,
             objective_tag,
             use_weight,
@@ -417,7 +418,7 @@ pub fn get_gradients_resident_on<R: cubecl::Runtime>(
 /// # Errors
 /// Currently infallible for `num_data > 0` (the `Result` mirrors the sibling
 /// launcher so call sites propagate uniformly).
-pub fn get_gradients_resident_cached_on<R: cubecl::Runtime>(
+pub fn get_gradients_resident_cached_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     objective_tag: u32,
     scores_handle: &Handle,
@@ -445,11 +446,11 @@ pub fn get_gradients_resident_cached_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(cube_dim),
-            ArrayArg::from_raw_parts(scores_handle.clone(), num_data),
-            ArrayArg::from_raw_parts(residency.labels_f64.clone(), num_data),
-            ArrayArg::from_raw_parts(h_weights, 1),
-            ArrayArg::from_raw_parts(residency.grad.clone(), num_data),
-            ArrayArg::from_raw_parts(residency.hess.clone(), num_data),
+            BufferArg::from_raw_parts(scores_handle.clone(), num_data),
+            BufferArg::from_raw_parts(residency.labels_f64.clone(), num_data),
+            BufferArg::from_raw_parts(h_weights, 1),
+            BufferArg::from_raw_parts(residency.grad.clone(), num_data),
+            BufferArg::from_raw_parts(residency.hess.clone(), num_data),
             param,
             objective_tag,
             false,
@@ -465,7 +466,7 @@ pub fn get_gradients_resident_cached_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// Propagates [`get_gradients_on`].
-pub fn get_gradients_l2_on<R: cubecl::Runtime>(
+pub fn get_gradients_l2_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores: &[f64],
     labels: &[f32],
@@ -478,7 +479,7 @@ pub fn get_gradients_l2_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// Propagates [`get_gradients_on`].
-pub fn get_gradients_l1_on<R: cubecl::Runtime>(
+pub fn get_gradients_l1_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores: &[f64],
     labels: &[f32],
@@ -492,7 +493,7 @@ pub fn get_gradients_l1_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// Propagates [`get_gradients_on`].
-pub fn get_gradients_quantile_on<R: cubecl::Runtime>(
+pub fn get_gradients_quantile_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores: &[f64],
     labels: &[f32],
@@ -506,7 +507,7 @@ pub fn get_gradients_quantile_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// Propagates [`get_gradients_on`].
-pub fn get_gradients_huber_on<R: cubecl::Runtime>(
+pub fn get_gradients_huber_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores: &[f64],
     labels: &[f32],
@@ -520,7 +521,7 @@ pub fn get_gradients_huber_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// Propagates [`get_gradients_on`].
-pub fn get_gradients_fair_on<R: cubecl::Runtime>(
+pub fn get_gradients_fair_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores: &[f64],
     labels: &[f32],
@@ -535,7 +536,7 @@ pub fn get_gradients_fair_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// Propagates [`get_gradients_on`].
-pub fn get_gradients_poisson_on<R: cubecl::Runtime>(
+pub fn get_gradients_poisson_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores: &[f64],
     labels: &[f32],
@@ -552,7 +553,7 @@ pub fn get_gradients_poisson_on<R: cubecl::Runtime>(
 /// / `convert_poisson`.
 #[cube]
 #[allow(unused_assignments)]
-fn convert_body<F: Float>(input: &Array<F>, out: &mut Array<F>, #[comptime] mode: u32) {
+fn convert_body<F: Float>(input: &[F], out: &mut [F], #[comptime] mode: u32) {
     let i = ABSOLUTE_POS;
     if i < input.len() {
         let x = input[i];
@@ -569,7 +570,7 @@ fn convert_body<F: Float>(input: &Array<F>, out: &mut Array<F>, #[comptime] mode
 }
 
 #[cube(launch_unchecked)]
-fn convert_kernel_f64(input: &Array<f64>, out: &mut Array<f64>, #[comptime] mode: u32) {
+fn convert_kernel_f64(input: &[f64], out: &mut [f64], #[comptime] mode: u32) {
     convert_body::<f64>(input, out, mode);
 }
 
@@ -580,7 +581,7 @@ fn convert_kernel_f64(input: &Array<f64>, out: &mut Array<f64>, #[comptime] mode
 ///
 /// # Errors
 /// Never (empty → empty); returns `Result` for launcher symmetry.
-pub fn convert_output_on<R: cubecl::Runtime>(
+pub fn convert_output_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     input: &[f64],
     mode: u32,
@@ -602,8 +603,8 @@ pub fn convert_output_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(cube_dim),
-            ArrayArg::from_raw_parts(h_in, n),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_in, n),
+            BufferArg::from_raw_parts(h_out.clone(), n),
             mode,
         );
     }
@@ -644,7 +645,7 @@ fn safe_log(x: f64) -> f64 {
 /// consumer — the designated percentile hardening owner — composes the argsort
 /// primitive with the `PercentileFun` finalize here so the init/renew scalars are
 /// bit-exact vs the host f64 anchor.
-fn percentile_fun_on<R: cubecl::Runtime>(
+fn percentile_fun_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     values: &[f32],
     alpha: f64,
@@ -677,7 +678,7 @@ fn percentile_fun_on<R: cubecl::Runtime>(
 /// The unweighted label mean via the device `reduce_sum_f64_on` primitive divided by
 /// `num_data` — the SAME ordered f64 fold as `regression.rs:548-558` (bit-exact
 /// deterministic anchor). Empty → `0.0`.
-fn label_mean_on<R: cubecl::Runtime>(
+fn label_mean_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     labels_f64: &[f64],
 ) -> Result<f64, ComputeError> {
@@ -704,7 +705,7 @@ fn label_mean_on<R: cubecl::Runtime>(
 /// # Errors
 /// [`ComputeError::Runtime`] if a Poisson label is negative or the label-sum is zero
 /// (mirroring `regression.rs::check_labels`); propagates the primitive errors.
-pub fn boost_from_score_on<R: cubecl::Runtime>(
+pub fn boost_from_score_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     objective_tag: u32,
     labels: &[f32],
@@ -771,7 +772,7 @@ pub fn boost_from_score_on<R: cubecl::Runtime>(
 /// # Errors
 /// [`ComputeError::Runtime`] for a non-renew `objective_tag` (only L1/Quantile renew,
 /// mirroring `is_renew_tree_output`); propagates the argsort primitive error.
-pub fn renew_tree_output_on<R: cubecl::Runtime>(
+pub fn renew_tree_output_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     objective_tag: u32,
     alpha: f64,

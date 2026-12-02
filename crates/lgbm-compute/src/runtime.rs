@@ -14,14 +14,14 @@
 //! [`ReducePath::Sequential`] single-owner ordered fold IS the CPU path, not a
 //! fallback option.
 
+use crate::compat::{ComputeClient, Runtime};
 use cubecl::ir::features::{AtomicUsage, Plane};
-use cubecl::ir::{ElemType, FloatKind, StorageType, Type};
-use cubecl::prelude::*;
+use cubecl::ir::{ElemType, FloatKind, Type};
 
 /// The device capabilities probed once at backend startup (CMP-04).
 ///
 /// Mirrors the verified asymmetric matrix (RESEARCH Pitfall 2):
-/// - cubecl-cpu: `has_plane=false`, `has_f64=true`, `has_f32_atomic=false`, `plane_size=1`
+/// - cubecl-cpu: `has_plane=false`, `has_f64=true`, `has_f32_atomic=true` (0.11; false on 0.10), `plane_size=1`
 /// - cubecl-hip (gfx1100): `has_plane=true`, `has_f64=false`, `has_f32_atomic=true`, `plane_size=32`
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Capabilities {
@@ -97,12 +97,12 @@ impl Capabilities {
 
 /// The f64 scalar storage type used to query f64 support.
 fn f64_type() -> Type {
-    Type::new(StorageType::Scalar(ElemType::Float(FloatKind::F64)))
+    Type::new(ElemType::Float(FloatKind::F64))
 }
 
 /// The scalar (vector-size 1) f32 atomic type used to query atomic-add support.
 fn f32_atomic_type() -> Type {
-    Type::new(StorageType::Atomic(ElemType::Float(FloatKind::F32))).with_vector_size(1)
+    Type::atomic(Type::new(ElemType::Float(FloatKind::F32)).with_vector_size(1))
 }
 
 /// Probe the active runtime's capabilities via the verified cubecl 0.10.0 API
@@ -144,7 +144,7 @@ pub type ActiveRuntime = cubecl::cpu::CpuRuntime;
 #[cfg(feature = "cpu")]
 #[must_use]
 pub fn cpu_client() -> ComputeClient<cubecl::cpu::CpuRuntime> {
-    cubecl::cpu::CpuRuntime::client(&cubecl::cpu::CpuDevice)
+    crate::compat::ComputeClient::<cubecl::cpu::CpuRuntime>::load(&cubecl::cpu::CpuDevice)
 }
 
 /// Construct a compute client for the ROCm/HIP runtime (opt-in, gfx-class GPUs).
@@ -191,7 +191,7 @@ pub fn rocm_device(index: u32) -> cubecl::hip::AmdDevice {
 #[cfg(feature = "rocm")]
 #[must_use]
 pub fn rocm_client_for(device: &cubecl::hip::AmdDevice) -> ComputeClient<cubecl::hip::HipRuntime> {
-    cubecl::hip::HipRuntime::client(device)
+    crate::compat::ComputeClient::<cubecl::hip::HipRuntime>::load(device)
 }
 
 /// The active CubeCL runtime type for the `rocm` feature build (gfx-class GPUs).
@@ -250,7 +250,7 @@ pub fn cuda_client_for(
     // upstream channel handle); the choice latches process-globally on the first
     // client, so this must run before it — which is exactly this call site.
     cubecl_common::device::set_device_inline_default(true);
-    cubecl::cuda::CudaRuntime::client(device)
+    crate::compat::ComputeClient::<cubecl::cuda::CudaRuntime>::load(device)
 }
 
 /// The active CubeCL runtime type for the `wgpu` feature build (WebGPU/WGSL).
@@ -297,5 +297,5 @@ pub fn wgpu_device(_index: u32) -> cubecl::wgpu::WgpuDevice {
 pub fn wgpu_client_for(
     device: &cubecl::wgpu::WgpuDevice,
 ) -> ComputeClient<cubecl::wgpu::WgpuRuntime> {
-    cubecl::wgpu::WgpuRuntime::client(device)
+    crate::compat::ComputeClient::<cubecl::wgpu::WgpuRuntime>::load(device)
 }

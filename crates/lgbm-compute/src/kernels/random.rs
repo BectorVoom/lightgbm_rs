@@ -45,6 +45,7 @@
 //! `launch_unchecked` -> `read_one_unchecked` launcher shape + the single-owner
 //! determinism mandate).
 
+use crate::compat::ComputeClient;
 use cubecl::prelude::*;
 
 use crate::error::ComputeError;
@@ -85,7 +86,7 @@ fn cuda_next_float(state: u32) -> f32 {
 // the extracted draw into the disjoint per-task output window `[t*k, t*k + k)`.
 
 #[cube(launch_unchecked)]
-fn draw_int16_kernel(seeds: &Array<u32>, out: &mut Array<i32>, n: u32, k: u32) {
+fn draw_int16_kernel(seeds: &[u32], out: &mut [i32], n: u32, k: u32) {
     if UNIT_POS == 0 {
         let nn = n as usize;
         let kk = k as usize;
@@ -104,7 +105,7 @@ fn draw_int16_kernel(seeds: &Array<u32>, out: &mut Array<i32>, n: u32, k: u32) {
 }
 
 #[cube(launch_unchecked)]
-fn draw_int32_kernel(seeds: &Array<u32>, out: &mut Array<i32>, n: u32, k: u32) {
+fn draw_int32_kernel(seeds: &[u32], out: &mut [i32], n: u32, k: u32) {
     if UNIT_POS == 0 {
         let nn = n as usize;
         let kk = k as usize;
@@ -123,7 +124,7 @@ fn draw_int32_kernel(seeds: &Array<u32>, out: &mut Array<i32>, n: u32, k: u32) {
 }
 
 #[cube(launch_unchecked)]
-fn draw_float_kernel(seeds: &Array<u32>, out: &mut Array<f32>, n: u32, k: u32) {
+fn draw_float_kernel(seeds: &[u32], out: &mut [f32], n: u32, k: u32) {
     if UNIT_POS == 0 {
         let nn = n as usize;
         let kk = k as usize;
@@ -162,7 +163,7 @@ fn validate_draw_inputs(num_seeds: usize, k: u32) -> Result<usize, ComputeError>
 ///
 /// # Errors
 /// [`ComputeError::Runtime`] if `seeds.len() * k` overflows `usize`.
-pub fn draw_rand_int16_on<R: cubecl::Runtime>(
+pub fn draw_rand_int16_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     seeds: &[u32],
     k: u32,
@@ -186,8 +187,8 @@ pub fn draw_rand_int16_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_seeds, n),
-            ArrayArg::from_raw_parts(h_out.clone(), out_len),
+            BufferArg::from_raw_parts(h_seeds, n),
+            BufferArg::from_raw_parts(h_out.clone(), out_len),
             n as u32,
             k,
         );
@@ -202,7 +203,7 @@ pub fn draw_rand_int16_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// [`ComputeError::Runtime`] if `seeds.len() * k` overflows `usize`.
-pub fn draw_rand_int32_on<R: cubecl::Runtime>(
+pub fn draw_rand_int32_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     seeds: &[u32],
     k: u32,
@@ -221,8 +222,8 @@ pub fn draw_rand_int32_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_seeds, n),
-            ArrayArg::from_raw_parts(h_out.clone(), out_len),
+            BufferArg::from_raw_parts(h_seeds, n),
+            BufferArg::from_raw_parts(h_out.clone(), out_len),
             n as u32,
             k,
         );
@@ -237,7 +238,7 @@ pub fn draw_rand_int32_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// [`ComputeError::Runtime`] if `seeds.len() * k` overflows `usize`.
-pub fn draw_next_float_on<R: cubecl::Runtime>(
+pub fn draw_next_float_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     seeds: &[u32],
     k: u32,
@@ -257,8 +258,8 @@ pub fn draw_next_float_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_seeds, n),
-            ArrayArg::from_raw_parts(h_out.clone(), out_len),
+            BufferArg::from_raw_parts(h_seeds, n),
+            BufferArg::from_raw_parts(h_out.clone(), out_len),
             n as u32,
             k,
         );

@@ -37,6 +37,7 @@
 //! `LGBM_CUDA_ON_DEVICE` (D-06). Numerically faithful to
 //! `crates/lgbm-objective/src/multiclass.rs`.
 
+use crate::compat::ComputeClient;
 use cubecl::prelude::*;
 
 use crate::error::ComputeError;
@@ -57,11 +58,11 @@ use crate::error::ComputeError;
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn softmax_grad_hess_body<F: Float>(
-    scores: &Array<F>,
-    labels: &Array<F>,
-    softmax_buf: &mut Array<F>,
-    grad: &mut Array<F>,
-    hess: &mut Array<F>,
+    scores: &[F],
+    labels: &[F],
+    softmax_buf: &mut [F],
+    grad: &mut [F],
+    hess: &mut [F],
     num_data: usize,
     num_class: usize,
     factor: F,
@@ -103,11 +104,11 @@ fn softmax_grad_hess_body<F: Float>(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn softmax_grad_hess_kernel_f64(
-    scores: &Array<f64>,
-    labels: &Array<f64>,
-    softmax_buf: &mut Array<f64>,
-    grad: &mut Array<f64>,
-    hess: &mut Array<f64>,
+    scores: &[f64],
+    labels: &[f64],
+    softmax_buf: &mut [f64],
+    grad: &mut [f64],
+    hess: &mut [f64],
     num_data: usize,
     num_class: usize,
     factor: f64,
@@ -167,7 +168,7 @@ fn validate_softmax(
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if `scores` is not `num_data*num_class` or
 /// `labels` is not `num_data` (V5 boundary).
-pub fn softmax_get_gradients_on<R: cubecl::Runtime>(
+pub fn softmax_get_gradients_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores: &[f64],
     labels: &[f32],
@@ -205,11 +206,11 @@ pub fn softmax_get_gradients_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(cube_dim),
-            ArrayArg::from_raw_parts(h_scores, total),
-            ArrayArg::from_raw_parts(h_labels, num_data),
-            ArrayArg::from_raw_parts(h_softmax, total),
-            ArrayArg::from_raw_parts(h_grad.clone(), total),
-            ArrayArg::from_raw_parts(h_hess.clone(), total),
+            BufferArg::from_raw_parts(h_scores, total),
+            BufferArg::from_raw_parts(h_labels, num_data),
+            BufferArg::from_raw_parts(h_softmax, total),
+            BufferArg::from_raw_parts(h_grad.clone(), total),
+            BufferArg::from_raw_parts(h_hess.clone(), total),
             num_data,
             num_class,
             factor,
@@ -231,8 +232,8 @@ pub fn softmax_get_gradients_on<R: cubecl::Runtime>(
 /// max-subtraction algorithm as `lgbm_model::objective::softmax`.
 #[cube]
 fn softmax_convert_body<F: Float>(
-    input: &Array<F>,
-    out: &mut Array<F>,
+    input: &[F],
+    out: &mut [F],
     num_data: usize,
     num_class: usize,
 ) {
@@ -261,8 +262,8 @@ fn softmax_convert_body<F: Float>(
 
 #[cube(launch_unchecked)]
 fn softmax_convert_kernel_f64(
-    input: &Array<f64>,
-    out: &mut Array<f64>,
+    input: &[f64],
+    out: &mut [f64],
     num_data: usize,
     num_class: usize,
 ) {
@@ -276,7 +277,7 @@ fn softmax_convert_kernel_f64(
 ///
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if `input` is not `num_data*num_class`.
-pub fn softmax_convert_output_on<R: cubecl::Runtime>(
+pub fn softmax_convert_output_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     input: &[f64],
     num_class: usize,
@@ -302,8 +303,8 @@ pub fn softmax_convert_output_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(cube_dim),
-            ArrayArg::from_raw_parts(h_in, total),
-            ArrayArg::from_raw_parts(h_out.clone(), total),
+            BufferArg::from_raw_parts(h_in, total),
+            BufferArg::from_raw_parts(h_out.clone(), total),
             num_data,
             num_class,
         );
@@ -325,10 +326,10 @@ pub fn softmax_convert_output_on<R: cubecl::Runtime>(
 /// sigmoid*score))`, `grad = response`, `hess = |response|*(sigmoid-|response|)`.
 #[cube]
 fn ova_grad_hess_body<F: Float>(
-    scores: &Array<F>,
-    labels: &Array<F>,
-    grad: &mut Array<F>,
-    hess: &mut Array<F>,
+    scores: &[F],
+    labels: &[F],
+    grad: &mut [F],
+    hess: &mut [F],
     num_data: usize,
     num_class: usize,
     sigmoid: F,
@@ -353,10 +354,10 @@ fn ova_grad_hess_body<F: Float>(
 
 #[cube(launch_unchecked)]
 fn ova_grad_hess_kernel_f64(
-    scores: &Array<f64>,
-    labels: &Array<f64>,
-    grad: &mut Array<f64>,
-    hess: &mut Array<f64>,
+    scores: &[f64],
+    labels: &[f64],
+    grad: &mut [f64],
+    hess: &mut [f64],
     num_data: usize,
     num_class: usize,
     sigmoid: f64,
@@ -377,7 +378,7 @@ fn ova_grad_hess_kernel_f64(
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if `scores` is not `num_data*num_class` or
 /// `labels` is not `num_data` (V5 boundary).
-pub fn multiclassova_get_gradients_on<R: cubecl::Runtime>(
+pub fn multiclassova_get_gradients_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores: &[f64],
     labels: &[f32],
@@ -408,10 +409,10 @@ pub fn multiclassova_get_gradients_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(cube_dim),
-            ArrayArg::from_raw_parts(h_scores, total),
-            ArrayArg::from_raw_parts(h_labels, num_data),
-            ArrayArg::from_raw_parts(h_grad.clone(), total),
-            ArrayArg::from_raw_parts(h_hess.clone(), total),
+            BufferArg::from_raw_parts(h_scores, total),
+            BufferArg::from_raw_parts(h_labels, num_data),
+            BufferArg::from_raw_parts(h_grad.clone(), total),
+            BufferArg::from_raw_parts(h_hess.clone(), total),
             num_data,
             num_class,
             sigmoid,

@@ -6,7 +6,7 @@
 //! kernels run on cubecl-hip bit-exactly to the native-f64 CPU anchor.
 #![cfg(feature = "rocm")]
 
-use cubecl::prelude::*;
+use lgbm_compute::compat::ComputeClient;
 
 use lgbm_compute::gain::GainConfig;
 use lgbm_compute::kernels::best_split::{
@@ -181,7 +181,7 @@ fn tie_scalars(sum_g: f64, sum_h: f64, num_data: i32, min_data: i32) -> Stage1Sc
 /// Run the stage-1→2 pipeline for ONE leaf on the f64 fold (the anchor): every task's
 /// stage-1 record, then the stage-2 cross-feature reduce (smaller path). The larger
 /// half of the slab mirrors the smaller (single-leaf test).
-fn leaf_winner_f64<R: cubecl::Runtime>(
+fn leaf_winner_f64<R: lgbm_compute::compat::Runtime>(
     client: &ComputeClient<R>,
     tasks: &[SplitFindTask],
     hist: &[f64],
@@ -199,7 +199,7 @@ fn leaf_winner_f64<R: cubecl::Runtime>(
 
 /// Run the stage-1→2 pipeline for ONE leaf on the f32 mirror (anchored to the f64 fold,
 /// never GPU-vs-GPU): the single-owner f32 stage-1 fold + the stage-2 reduce.
-fn leaf_winner_f32<R: cubecl::Runtime>(
+fn leaf_winner_f32<R: lgbm_compute::compat::Runtime>(
     client: &ComputeClient<R>,
     tasks: &[SplitFindTask],
     hist: &[f32],

@@ -116,9 +116,9 @@ fn main() {
     }
 }
 
-fn run<B: lgbm_compute::Backend<Runtime = R>, R: cubecl::Runtime>(
+fn run<B: lgbm_compute::Backend<Runtime = R>, R: lgbm_compute::compat::Runtime>(
     backend: &B,
-    client: &cubecl::prelude::ComputeClient<R>,
+    client: &lgbm_compute::compat::ComputeClient<R>,
     label: &str,
 ) {
     println!("=== spike077 on-device growth-loop phase ledger on [{label}] ===");

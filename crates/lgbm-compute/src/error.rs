@@ -36,7 +36,7 @@ pub enum ComputeError {
     ///
     /// Threat T-04-01: e.g. `grad.len() != hess.len()`, `binned.len()` mismatch,
     /// or `out.len() != 2 * num_bin`. Validated before launch so the
-    /// handle/length correspondence invariant of `ArrayArg::from_raw_parts`
+    /// handle/length correspondence invariant of `BufferArg::from_raw_parts`
     /// holds.
     #[error("array length mismatch: expected `{expected}`, got `{actual}`")]
     LengthMismatch {

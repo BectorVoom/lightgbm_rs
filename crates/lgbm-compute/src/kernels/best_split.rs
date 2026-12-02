@@ -1,6 +1,7 @@
 use core::marker::PhantomData;
 
 use cubecl::prelude::*;
+use crate::compat::ComputeClient;
 use cubecl::server::Handle;
 
 use lgbm_core::types::K_EPSILON;
@@ -308,8 +309,8 @@ fn round_ties_even_cube(x: f64) -> i32 {
 #[cube]
 #[allow(clippy::too_many_arguments)]
 pub fn split_eval_body(
-    hist: &Array<f64>,
-    out: &mut Array<f64>,
+    hist: &[f64],
+    out: &mut [f64],
     num_bin: i32,
     mfb_offset: i32,
     default_bin: i32,
@@ -506,8 +507,8 @@ pub fn split_eval_body(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn split_eval_kernel_f64(
-    hist: &Array<f64>,
-    out: &mut Array<f64>,
+    hist: &[f64],
+    out: &mut [f64],
     num_bin: i32,
     mfb_offset: i32,
     default_bin: i32,
@@ -626,7 +627,7 @@ fn categorical_seam_unsupported() -> ComputeError {
 /// # Errors
 /// [`ComputeError`] from [`validate_stage1_inputs`] (bad `num_bin` / histogram length),
 /// the USE_RAND draw, or [`categorical_seam_unsupported`] for a categorical task.
-pub fn find_best_splits_stage1_on<R: cubecl::Runtime>(
+pub fn find_best_splits_stage1_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     hist: &[f64],
     task: &SplitFindTask,
@@ -669,8 +670,8 @@ pub fn find_best_splits_stage1_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_hist, hist.len()),
-            ArrayArg::from_raw_parts(h_out.clone(), STAGE1_OUT_LEN),
+            BufferArg::from_raw_parts(h_hist, hist.len()),
+            BufferArg::from_raw_parts(h_out.clone(), STAGE1_OUT_LEN),
             num_bin_i,
             task.mfb_offset as i32,
             task.default_bin as i32,
@@ -763,8 +764,8 @@ fn round_ties_even_f32_cube(x: f32) -> i32 {
 #[cube]
 #[allow(clippy::too_many_arguments)]
 pub fn split_eval_body_f32(
-    hist: &Array<f32>,
-    out: &mut Array<f32>,
+    hist: &[f32],
+    out: &mut [f32],
     num_bin: i32,
     mfb_offset: i32,
     default_bin: i32,
@@ -936,8 +937,8 @@ pub fn split_eval_body_f32(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 pub fn split_eval_kernel_f32(
-    hist: &Array<f32>,
-    out: &mut Array<f32>,
+    hist: &[f32],
+    out: &mut [f32],
     num_bin: i32,
     mfb_offset: i32,
     default_bin: i32,
@@ -994,7 +995,7 @@ pub fn split_eval_kernel_f32(
 ///
 /// # Errors
 /// [`ComputeError`] from [`validate_stage1_inputs`] or the USE_RAND draw.
-pub fn find_best_splits_stage1_f32_on<R: cubecl::Runtime>(
+pub fn find_best_splits_stage1_f32_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     hist: &[f32],
     task: &SplitFindTask,
@@ -1027,8 +1028,8 @@ pub fn find_best_splits_stage1_f32_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_hist, hist.len()),
-            ArrayArg::from_raw_parts(h_out.clone(), STAGE1_OUT_LEN),
+            BufferArg::from_raw_parts(h_hist, hist.len()),
+            BufferArg::from_raw_parts(h_out.clone(), STAGE1_OUT_LEN),
             num_bin_i,
             task.mfb_offset as i32,
             task.default_bin as i32,
@@ -1176,7 +1177,7 @@ pub fn validate_globalmem_scratch(
 /// Each buffer is sized `largest_feature_bin_count * num_concurrent_blocks` so every
 /// concurrently-launched spill block owns a disjoint `largest_feature_bin_count`-wide
 /// scan region.
-pub struct Stage1GlobalMemScratch<R: cubecl::Runtime> {
+pub struct Stage1GlobalMemScratch<R: crate::compat::Runtime> {
     /// `feature_hist_grad_buffer` — the strided gradient scan carrier (f32).
     pub feature_hist_grad_buffer: Handle,
     /// `feature_hist_hess_buffer` — the strided hessian scan carrier (f32).
@@ -1200,7 +1201,7 @@ pub struct Stage1GlobalMemScratch<R: cubecl::Runtime> {
     _runtime: PhantomData<R>,
 }
 
-impl<R: cubecl::Runtime> Stage1GlobalMemScratch<R> {
+impl<R: crate::compat::Runtime> Stage1GlobalMemScratch<R> {
     /// Pre-allocate the four `_GlobalMemory` scratch buffers — **one `client.empty`
     /// per buffer, exactly once**. No allocation happens anywhere else (no
     /// per-split / in-kernel device alloc). The slab length is validated
@@ -1292,7 +1293,7 @@ const STAGE1_N_PLANES_MAX: usize = 32;
 #[cube]
 #[allow(clippy::manual_div_ceil)] // matches primitives::plane_block_scan_kernel_f32 (cubecl lowering)
 fn stage1_block_scan(v: f32, plane_dim: u32) -> f32 {
-    let mut stage = SharedMemory::<f32>::new(STAGE1_N_PLANES_MAX);
+    let mut stage = Shared::<[f32]>::new_slice(STAGE1_N_PLANES_MAX);
     let pd = plane_dim as usize;
     let i = UNIT_POS as usize;
     let lane = UNIT_POS_PLANE as usize;
@@ -1332,9 +1333,9 @@ fn stage1_block_scan(v: f32, plane_dim: u32) -> f32 {
 #[cfg(feature = "gpu")]
 #[cube]
 fn reduce_best_gain_for_leaves(local_gain: f32, leaf_index: i32, block_size: u32) -> u32 {
-    let mut sh_gain = SharedMemory::<f32>::new(STAGE1_BLOCK_MAX);
-    let mut sh_leaf = SharedMemory::<u32>::new(STAGE1_BLOCK_MAX);
-    let mut sh_win = SharedMemory::<u32>::new(1usize);
+    let mut sh_gain = Shared::<[f32]>::new_slice(STAGE1_BLOCK_MAX);
+    let mut sh_leaf = Shared::<[u32]>::new_slice(STAGE1_BLOCK_MAX);
+    let mut sh_win = Shared::<[u32]>::new_slice(1usize);
     let i = UNIT_POS as usize;
     let valid = leaf_index != -1i32;
     sh_gain[i] = local_gain;
@@ -1368,7 +1369,7 @@ fn reduce_best_gain_for_leaves(local_gain: f32, leaf_index: i32, block_size: u32
 /// 8-int buffer with the larger triple gated on `has_larger` and `[7]` gated on
 /// `best_leaf_index != -1` — the C++ conditional-write layout.
 #[cube(launch_unchecked)]
-fn prepare_leaf_best_split_info_kernel(inp: &Array<i32>, out: &mut Array<i32>) {
+fn prepare_leaf_best_split_info_kernel(inp: &[i32], out: &mut [i32]) {
     let has_larger = inp[8] != 0i32;
     let best = inp[6];
     out[0] = inp[0];
@@ -1390,9 +1391,9 @@ fn prepare_leaf_best_split_info_kernel(inp: &Array<i32>, out: &mut Array<i32>) {
 #[cfg(feature = "gpu")]
 #[cube]
 fn reduce_best_gain(local_gain: f32, found: bool, block_size: u32) -> u32 {
-    let mut sh_gain = SharedMemory::<f32>::new(STAGE1_BLOCK_MAX);
-    let mut sh_found = SharedMemory::<u32>::new(STAGE1_BLOCK_MAX);
-    let mut sh_win = SharedMemory::<u32>::new(1usize);
+    let mut sh_gain = Shared::<[f32]>::new_slice(STAGE1_BLOCK_MAX);
+    let mut sh_found = Shared::<[u32]>::new_slice(STAGE1_BLOCK_MAX);
+    let mut sh_win = Shared::<[u32]>::new_slice(1usize);
     let i = UNIT_POS as usize;
     sh_gain[i] = local_gain;
     sh_found[i] = select(found, 1u32, 0u32);
@@ -1426,8 +1427,8 @@ fn reduce_best_gain(local_gain: f32, found: bool, block_size: u32) -> u32 {
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 pub fn split_eval_block_kernel_f32(
-    hist: &Array<f32>,
-    out: &mut Array<f32>,
+    hist: &[f32],
+    out: &mut [f32],
     num_bin: i32,
     mfb_offset: i32,
     default_bin: i32,
@@ -1630,7 +1631,7 @@ pub fn split_eval_block_kernel_f32(
 #[cfg(feature = "gpu")]
 #[cube]
 #[allow(clippy::manual_div_ceil)] // `.div_ceil()` does not lower in cubecl `#[cube]`
-fn global_memory_prefix_sum(array: &mut Array<f32>, len: u32, plane_dim: u32) {
+fn global_memory_prefix_sum(array: &mut [f32], len: u32, plane_dim: u32) {
     let bd = CUBE_DIM;
     let num_per_thread = (len + bd - 1) / bd;
     let start = UNIT_POS * num_per_thread;
@@ -1691,10 +1692,10 @@ fn global_memory_prefix_sum(array: &mut Array<f32>, len: u32, plane_dim: u32) {
 #[allow(clippy::too_many_arguments)]
 #[allow(clippy::manual_div_ceil)] // `.div_ceil()` does not lower in cubecl `#[cube]`
 pub fn split_eval_globalmem_kernel_f32(
-    hist: &Array<f32>,
-    grad_buf: &mut Array<f32>,
-    hess_buf: &mut Array<f32>,
-    out: &mut Array<f32>,
+    hist: &[f32],
+    grad_buf: &mut [f32],
+    hess_buf: &mut [f32],
+    out: &mut [f32],
     num_bin: i32,
     mfb_offset: i32,
     default_bin: i32,
@@ -1945,7 +1946,7 @@ pub fn split_eval_globalmem_kernel_f32(
 /// or if the scratch slab is too small for this feature's `num_bin - mfb_offset`.
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-pub fn find_best_splits_stage1_globalmem_f32_on<R: cubecl::Runtime>(
+pub fn find_best_splits_stage1_globalmem_f32_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     hist: &[f32],
     task: &SplitFindTask,
@@ -1992,10 +1993,10 @@ pub fn find_best_splits_stage1_globalmem_f32_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(block_threads),
-            ArrayArg::from_raw_parts(h_hist, hist.len()),
-            ArrayArg::from_raw_parts(scratch.feature_hist_grad_buffer.clone(), scratch.slab_len()),
-            ArrayArg::from_raw_parts(scratch.feature_hist_hess_buffer.clone(), scratch.slab_len()),
-            ArrayArg::from_raw_parts(h_out.clone(), STAGE1_OUT_LEN),
+            BufferArg::from_raw_parts(h_hist, hist.len()),
+            BufferArg::from_raw_parts(scratch.feature_hist_grad_buffer.clone(), scratch.slab_len()),
+            BufferArg::from_raw_parts(scratch.feature_hist_hess_buffer.clone(), scratch.slab_len()),
+            BufferArg::from_raw_parts(h_out.clone(), STAGE1_OUT_LEN),
             num_bin_i,
             task.mfb_offset as i32,
             task.default_bin as i32,
@@ -2119,7 +2120,7 @@ pub fn validate_stage2_inputs(
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if `per_task` is shorter than the read window
 /// (`base + num_tasks`); [`ComputeError::Runtime`] on `base + num_tasks` overflow.
-pub fn sync_best_split_for_leaf_on<R: cubecl::Runtime>(
+pub fn sync_best_split_for_leaf_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     per_task: &[SplitScalars],
     num_tasks: usize,
@@ -2313,7 +2314,7 @@ pub struct PickExport {
     pub winner: [f64; 10],
 }
 
-pub fn find_best_from_all_splits_on<R: cubecl::Runtime>(
+pub fn find_best_from_all_splits_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     per_leaf: &mut [SplitScalars],
     smaller_leaf_index: i32,
@@ -2403,8 +2404,8 @@ pub fn find_best_from_all_splits_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_in, 9),
-            ArrayArg::from_raw_parts(h_out.clone(), 8),
+            BufferArg::from_raw_parts(h_in, 9),
+            BufferArg::from_raw_parts(h_out.clone(), 8),
         );
     }
     let bytes = client.read_one_unchecked(h_out);
@@ -2515,7 +2516,7 @@ pub struct SplitSoa {
 impl SplitSoa {
     /// Upload a host slab of [`SplitScalars`] to device SoA buffers (all `f64`).
     #[must_use]
-    pub fn from_records<R: cubecl::Runtime>(
+    pub fn from_records<R: crate::compat::Runtime>(
         client: &ComputeClient<R>,
         recs: &[SplitScalars],
     ) -> Self {
@@ -2567,7 +2568,7 @@ impl SplitSoa {
     /// Allocate a zeroed SoA of `len` records (the resident frontier; `valid` starts 0.0
     /// so an un-reduced leaf reads as no-valid-split).
     #[must_use]
-    pub fn zeroed<R: cubecl::Runtime>(client: &ComputeClient<R>, len: usize) -> Self {
+    pub fn zeroed<R: crate::compat::Runtime>(client: &ComputeClient<R>, len: usize) -> Self {
         let zf = vec![0.0f64; len.max(1)];
         let mk = || client.create_from_slice(f64::as_bytes(&zf[..len.max(1)]));
         Self {
@@ -2591,7 +2592,7 @@ impl SplitSoa {
     /// the no-readback reduction path). Reconstructs the carried subset of a
     /// [`SplitScalars`], including the 4 child grad/hess sums.
     #[must_use]
-    pub fn read_record<R: cubecl::Runtime>(
+    pub fn read_record<R: crate::compat::Runtime>(
         &self,
         client: &ComputeClient<R>,
         slot: usize,
@@ -2650,30 +2651,30 @@ impl SplitSoa {
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn sync_best_split_leaf_kernel(
-    in_valid: &Array<f64>,
-    in_gain: &Array<f64>,
-    in_feat: &Array<f64>,
-    in_thr: &Array<f64>,
-    in_dleft: &Array<f64>,
-    in_ncat: &Array<f64>,
-    in_lsum_g: &Array<f64>,
-    in_lsum_h: &Array<f64>,
-    in_rsum_g: &Array<f64>,
-    in_rsum_h: &Array<f64>,
-    in_lval: &Array<f64>,
-    in_rval: &Array<f64>,
-    out_valid: &mut Array<f64>,
-    out_gain: &mut Array<f64>,
-    out_feat: &mut Array<f64>,
-    out_thr: &mut Array<f64>,
-    out_dleft: &mut Array<f64>,
-    out_ncat: &mut Array<f64>,
-    out_lsum_g: &mut Array<f64>,
-    out_lsum_h: &mut Array<f64>,
-    out_rsum_g: &mut Array<f64>,
-    out_rsum_h: &mut Array<f64>,
-    out_lval: &mut Array<f64>,
-    out_rval: &mut Array<f64>,
+    in_valid: &[f64],
+    in_gain: &[f64],
+    in_feat: &[f64],
+    in_thr: &[f64],
+    in_dleft: &[f64],
+    in_ncat: &[f64],
+    in_lsum_g: &[f64],
+    in_lsum_h: &[f64],
+    in_rsum_g: &[f64],
+    in_rsum_h: &[f64],
+    in_lval: &[f64],
+    in_rval: &[f64],
+    out_valid: &mut [f64],
+    out_gain: &mut [f64],
+    out_feat: &mut [f64],
+    out_thr: &mut [f64],
+    out_dleft: &mut [f64],
+    out_ncat: &mut [f64],
+    out_lsum_g: &mut [f64],
+    out_lsum_h: &mut [f64],
+    out_rsum_g: &mut [f64],
+    out_rsum_h: &mut [f64],
+    out_lval: &mut [f64],
+    out_rval: &mut [f64],
     base: u32,
     num_tasks: u32,
     out_slot: u32,
@@ -2737,13 +2738,13 @@ fn sync_best_split_leaf_kernel(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn find_best_leaf_kernel(
-    valid: &mut Array<f64>,
-    gain: &Array<f64>,
-    feat_key: &Array<f64>,
-    idx_f64: &Array<f64>,
-    best_leaf_out: &mut Array<f64>,
-    bg: &mut Array<f64>,
-    best_feat: &mut Array<f64>,
+    valid: &mut [f64],
+    gain: &[f64],
+    feat_key: &[f64],
+    idx_f64: &[f64],
+    best_leaf_out: &mut [f64],
+    bg: &mut [f64],
+    best_feat: &mut [f64],
     cur_num_leaves: u32,
     frontier_len: u32,
     neg_inf: f64,
@@ -2793,19 +2794,19 @@ fn find_best_leaf_kernel(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn prepare_export_device_kernel(
-    feat: &Array<f64>,
-    thr: &Array<f64>,
-    dleft: &Array<f64>,
-    ncat: &Array<f64>,
-    lsum_g: &Array<f64>,
-    lsum_h: &Array<f64>,
-    rsum_g: &Array<f64>,
-    rsum_h: &Array<f64>,
-    gain: &Array<f64>,
-    lval: &Array<f64>,
-    rval: &Array<f64>,
-    best_leaf_in: &Array<f64>,
-    out: &mut Array<f64>,
+    feat: &[f64],
+    thr: &[f64],
+    dleft: &[f64],
+    ncat: &[f64],
+    lsum_g: &[f64],
+    lsum_h: &[f64],
+    rsum_g: &[f64],
+    rsum_h: &[f64],
+    gain: &[f64],
+    lval: &[f64],
+    rval: &[f64],
+    best_leaf_in: &[f64],
+    out: &mut [f64],
     smaller_leaf: u32,
     larger_leaf: u32,
     has_larger: u32,
@@ -2855,7 +2856,7 @@ fn prepare_export_device_kernel(
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if `in_slab` is shorter than `base + num_tasks`;
 /// [`ComputeError::Runtime`] on index overflow or an out-of-range `out_leaf`.
-pub fn sync_best_split_for_leaf_device<R: cubecl::Runtime>(
+pub fn sync_best_split_for_leaf_device<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     in_slab: &SplitSoa,
     num_tasks: usize,
@@ -2893,30 +2894,30 @@ pub fn sync_best_split_for_leaf_device<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(in_slab.valid.clone(), in_slab.len),
-            ArrayArg::from_raw_parts(in_slab.gain.clone(), in_slab.len),
-            ArrayArg::from_raw_parts(in_slab.feat.clone(), in_slab.len),
-            ArrayArg::from_raw_parts(in_slab.thr.clone(), in_slab.len),
-            ArrayArg::from_raw_parts(in_slab.dleft.clone(), in_slab.len),
-            ArrayArg::from_raw_parts(in_slab.ncat.clone(), in_slab.len),
-            ArrayArg::from_raw_parts(in_slab.left_sum_gradients.clone(), in_slab.len),
-            ArrayArg::from_raw_parts(in_slab.left_sum_hessians.clone(), in_slab.len),
-            ArrayArg::from_raw_parts(in_slab.right_sum_gradients.clone(), in_slab.len),
-            ArrayArg::from_raw_parts(in_slab.right_sum_hessians.clone(), in_slab.len),
-            ArrayArg::from_raw_parts(in_slab.left_output.clone(), in_slab.len),
-            ArrayArg::from_raw_parts(in_slab.right_output.clone(), in_slab.len),
-            ArrayArg::from_raw_parts(out.valid.clone(), out.len),
-            ArrayArg::from_raw_parts(out.gain.clone(), out.len),
-            ArrayArg::from_raw_parts(out.feat.clone(), out.len),
-            ArrayArg::from_raw_parts(out.thr.clone(), out.len),
-            ArrayArg::from_raw_parts(out.dleft.clone(), out.len),
-            ArrayArg::from_raw_parts(out.ncat.clone(), out.len),
-            ArrayArg::from_raw_parts(out.left_sum_gradients.clone(), out.len),
-            ArrayArg::from_raw_parts(out.left_sum_hessians.clone(), out.len),
-            ArrayArg::from_raw_parts(out.right_sum_gradients.clone(), out.len),
-            ArrayArg::from_raw_parts(out.right_sum_hessians.clone(), out.len),
-            ArrayArg::from_raw_parts(out.left_output.clone(), out.len),
-            ArrayArg::from_raw_parts(out.right_output.clone(), out.len),
+            BufferArg::from_raw_parts(in_slab.valid.clone(), in_slab.len),
+            BufferArg::from_raw_parts(in_slab.gain.clone(), in_slab.len),
+            BufferArg::from_raw_parts(in_slab.feat.clone(), in_slab.len),
+            BufferArg::from_raw_parts(in_slab.thr.clone(), in_slab.len),
+            BufferArg::from_raw_parts(in_slab.dleft.clone(), in_slab.len),
+            BufferArg::from_raw_parts(in_slab.ncat.clone(), in_slab.len),
+            BufferArg::from_raw_parts(in_slab.left_sum_gradients.clone(), in_slab.len),
+            BufferArg::from_raw_parts(in_slab.left_sum_hessians.clone(), in_slab.len),
+            BufferArg::from_raw_parts(in_slab.right_sum_gradients.clone(), in_slab.len),
+            BufferArg::from_raw_parts(in_slab.right_sum_hessians.clone(), in_slab.len),
+            BufferArg::from_raw_parts(in_slab.left_output.clone(), in_slab.len),
+            BufferArg::from_raw_parts(in_slab.right_output.clone(), in_slab.len),
+            BufferArg::from_raw_parts(out.valid.clone(), out.len),
+            BufferArg::from_raw_parts(out.gain.clone(), out.len),
+            BufferArg::from_raw_parts(out.feat.clone(), out.len),
+            BufferArg::from_raw_parts(out.thr.clone(), out.len),
+            BufferArg::from_raw_parts(out.dleft.clone(), out.len),
+            BufferArg::from_raw_parts(out.ncat.clone(), out.len),
+            BufferArg::from_raw_parts(out.left_sum_gradients.clone(), out.len),
+            BufferArg::from_raw_parts(out.left_sum_hessians.clone(), out.len),
+            BufferArg::from_raw_parts(out.right_sum_gradients.clone(), out.len),
+            BufferArg::from_raw_parts(out.right_sum_hessians.clone(), out.len),
+            BufferArg::from_raw_parts(out.left_output.clone(), out.len),
+            BufferArg::from_raw_parts(out.right_output.clone(), out.len),
             base as u32,
             num_tasks as u32,
             out_leaf as u32,
@@ -2936,7 +2937,7 @@ pub fn sync_best_split_for_leaf_device<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// [`ComputeError`] from [`validate_stage3_inputs`] (out-of-range leaf indices).
-pub fn find_best_from_all_splits_device<R: cubecl::Runtime>(
+pub fn find_best_from_all_splits_device<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     frontier: &SplitSoa,
     best_leaf_slot: &Handle,
@@ -2962,7 +2963,7 @@ pub fn find_best_from_all_splits_device<R: cubecl::Runtime>(
 /// `Handle` (18 f64 cells) WITHOUT reading it. Lets the deferred grow loop BATCH the pick's
 /// export readback with the previous split's `read_split` into ONE `client.read`. Decode the
 /// returned handle's bytes with [`decode_pick_export`].
-pub fn find_best_from_all_splits_device_launch<R: cubecl::Runtime>(
+pub fn find_best_from_all_splits_device_launch<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     frontier: &SplitSoa,
     best_leaf_slot: &Handle,
@@ -3005,13 +3006,13 @@ pub fn find_best_from_all_splits_device_launch<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(frontier.valid.clone(), frontier.len),
-            ArrayArg::from_raw_parts(frontier.gain.clone(), frontier.len),
-            ArrayArg::from_raw_parts(frontier.feat.clone(), frontier.len),
-            ArrayArg::from_raw_parts(idx_f64, frontier.len),
-            ArrayArg::from_raw_parts(best_leaf_slot.clone(), 1),
-            ArrayArg::from_raw_parts(bg, 1),
-            ArrayArg::from_raw_parts(best_feat, 1),
+            BufferArg::from_raw_parts(frontier.valid.clone(), frontier.len),
+            BufferArg::from_raw_parts(frontier.gain.clone(), frontier.len),
+            BufferArg::from_raw_parts(frontier.feat.clone(), frontier.len),
+            BufferArg::from_raw_parts(idx_f64, frontier.len),
+            BufferArg::from_raw_parts(best_leaf_slot.clone(), 1),
+            BufferArg::from_raw_parts(bg, 1),
+            BufferArg::from_raw_parts(best_feat, 1),
             cur_num_leaves as u32,
             frontier.len as u32,
             f64::NEG_INFINITY,
@@ -3033,19 +3034,19 @@ pub fn find_best_from_all_splits_device_launch<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(frontier.feat.clone(), frontier.len),
-            ArrayArg::from_raw_parts(frontier.thr.clone(), frontier.len),
-            ArrayArg::from_raw_parts(frontier.dleft.clone(), frontier.len),
-            ArrayArg::from_raw_parts(frontier.ncat.clone(), frontier.len),
-            ArrayArg::from_raw_parts(frontier.left_sum_gradients.clone(), frontier.len),
-            ArrayArg::from_raw_parts(frontier.left_sum_hessians.clone(), frontier.len),
-            ArrayArg::from_raw_parts(frontier.right_sum_gradients.clone(), frontier.len),
-            ArrayArg::from_raw_parts(frontier.right_sum_hessians.clone(), frontier.len),
-            ArrayArg::from_raw_parts(frontier.gain.clone(), frontier.len),
-            ArrayArg::from_raw_parts(frontier.left_output.clone(), frontier.len),
-            ArrayArg::from_raw_parts(frontier.right_output.clone(), frontier.len),
-            ArrayArg::from_raw_parts(best_leaf_slot.clone(), 1),
-            ArrayArg::from_raw_parts(h_out.clone(), 18),
+            BufferArg::from_raw_parts(frontier.feat.clone(), frontier.len),
+            BufferArg::from_raw_parts(frontier.thr.clone(), frontier.len),
+            BufferArg::from_raw_parts(frontier.dleft.clone(), frontier.len),
+            BufferArg::from_raw_parts(frontier.ncat.clone(), frontier.len),
+            BufferArg::from_raw_parts(frontier.left_sum_gradients.clone(), frontier.len),
+            BufferArg::from_raw_parts(frontier.left_sum_hessians.clone(), frontier.len),
+            BufferArg::from_raw_parts(frontier.right_sum_gradients.clone(), frontier.len),
+            BufferArg::from_raw_parts(frontier.right_sum_hessians.clone(), frontier.len),
+            BufferArg::from_raw_parts(frontier.gain.clone(), frontier.len),
+            BufferArg::from_raw_parts(frontier.left_output.clone(), frontier.len),
+            BufferArg::from_raw_parts(frontier.right_output.clone(), frontier.len),
+            BufferArg::from_raw_parts(best_leaf_slot.clone(), 1),
+            BufferArg::from_raw_parts(h_out.clone(), 18),
             smaller_leaf_index as u32,
             larger_clamped,
             u32::from(has_larger),
@@ -3098,7 +3099,7 @@ pub fn decode_pick_export(bytes: &[u8]) -> PickExport {
 /// `f64::cast_from(grad[i])` is the exact f32→f64 widening `f64::from(*g)` performs on the host,
 /// so ascending order ⇒ bit-exact vs `root_grad_hess_fold` on cpu AND hip.
 #[cube(launch_unchecked)]
-fn root_grad_hess_kernel_f64(grad: &Array<f32>, hess: &Array<f32>, out: &mut Array<f64>, n: u32) {
+fn root_grad_hess_kernel_f64(grad: &[f32], hess: &[f32], out: &mut [f64], n: u32) {
     out[0] = 0.0;
     out[1] = 0.0;
     let nn = n as usize;
@@ -3117,7 +3118,7 @@ fn root_grad_hess_kernel_f64(grad: &Array<f32>, hess: &Array<f32>, out: &mut Arr
 /// device→host transfer is the single scalar-pair result. The `Result` signature is retained
 /// (callers match on it) but the reduction itself is infallible in practice — the pre-29
 /// `device lacks f64` error arm and the f32 kernel are deleted.
-pub fn root_grad_hess_sum_device<R: cubecl::Runtime>(
+pub fn root_grad_hess_sum_device<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     grad: &Handle,
     hess: &Handle,
@@ -3134,9 +3135,9 @@ pub fn root_grad_hess_sum_device<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(grad.clone(), num_data),
-            ArrayArg::from_raw_parts(hess.clone(), num_data),
-            ArrayArg::from_raw_parts(h_out.clone(), 2),
+            BufferArg::from_raw_parts(grad.clone(), num_data),
+            BufferArg::from_raw_parts(hess.clone(), num_data),
+            BufferArg::from_raw_parts(h_out.clone(), 2),
             num_data as u32,
         );
     }
@@ -3152,7 +3153,7 @@ pub fn root_grad_hess_sum_device<R: cubecl::Runtime>(
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if `gradients.len() != hessians.len()`; propagates
 /// [`root_grad_hess_sum_device`].
-pub fn root_grad_hess_sum_device_slices<R: cubecl::Runtime>(
+pub fn root_grad_hess_sum_device_slices<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     gradients: &[f32],
     hessians: &[f32],

@@ -33,11 +33,11 @@ type GpuRt = lgbm_compute::runtime::CudaRuntime;
 type GpuRt = lgbm_compute::runtime::RocmRuntime;
 
 #[cfg(feature = "cuda")]
-fn gpu_client() -> cubecl::prelude::ComputeClient<GpuRt> {
+fn gpu_client() -> lgbm_compute::compat::ComputeClient<GpuRt> {
     lgbm_compute::runtime::cuda_client()
 }
 #[cfg(all(feature = "rocm", not(feature = "cuda")))]
-fn gpu_client() -> cubecl::prelude::ComputeClient<GpuRt> {
+fn gpu_client() -> lgbm_compute::compat::ComputeClient<GpuRt> {
     lgbm_compute::runtime::rocm_client()
 }
 
@@ -146,7 +146,7 @@ fn assert_split_bit_identical(a: &SplitInfo, b: &SplitInfo, ctx: &str) {
 /// Run the full left-smaller/right-smaller × smaller/larger byte-identity sweep once, on
 /// whatever scan variant is currently forced (`variant` labels it in the assertion
 /// context). The ONLY difference between the two scans is the `num_data` source.
-fn run_parity_sweep(client: &cubecl::prelude::ComputeClient<GpuRt>, variant: &str) {
+fn run_parity_sweep(client: &lgbm_compute::compat::ComputeClient<GpuRt>, variant: &str) {
     let num_bins = [16usize, 8];
     let (hist, slot_off, sum_g, sum_h) = synth_hist(0x5ca_0d12, num_bins);
     let feats = feats_of(slot_off, num_bins);
@@ -289,7 +289,7 @@ fn device_numdata_scan_byte_identical_to_host_numdata_scan() {
 /// the NO-READBACK path (`find_best_splits_fused_reduce_into_leaf[_devcount]_on`, the one the
 /// `Backend::scan_resident_leaf_into_frontier_devcount` method + the SPEC-DRGL-05 driver
 /// call), then assert the two folded records are byte-identical.
-fn run_reduce_sweep(client: &cubecl::prelude::ComputeClient<GpuRt>, variant: &str) {
+fn run_reduce_sweep(client: &lgbm_compute::compat::ComputeClient<GpuRt>, variant: &str) {
     let num_bins = [16usize, 8];
     let (hist, slot_off, sum_g, sum_h) = synth_hist(0x5ca_0d12, num_bins);
     let feats = feats_of(slot_off, num_bins);
@@ -370,7 +370,7 @@ fn device_numdata_reduce_into_leaf_byte_identical_to_host() {
 /// (both siblings' counts as scalars) into SoA slots 0/1 and the DEVICE co-pack scan (both
 /// counts resolved on device from ONE split slot) into slots 2/3, then assert record 0 == 2
 /// (smaller) and 1 == 3 (larger) byte-for-byte.
-fn run_copack_sweep(client: &cubecl::prelude::ComputeClient<GpuRt>, variant: &str) {
+fn run_copack_sweep(client: &lgbm_compute::compat::ComputeClient<GpuRt>, variant: &str) {
     let num_bins = [16usize, 8];
     let (hist_a, slot_off, sg_a, sh_a) = synth_hist(0xc0_11ec_7a, num_bins);
     let (hist_b, _, sg_b, sh_b) = synth_hist(0xc0_11ec_7b, num_bins);

@@ -41,14 +41,14 @@ const SCALE: f32 = 1_073_741_824.0; // 2^30 (== production SCALE_F32)
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn build_full(
-    resident_bins: &Array<u8>,
-    leaf_rows: &Array<u32>,
-    ord_g: &Array<f32>,
-    ord_h: &Array<f32>,
-    slot_off: &Array<u32>,
+    resident_bins: &[u8],
+    leaf_rows: &[u32],
+    ord_g: &[f32],
+    ord_h: &[f32],
+    slot_off: &[u32],
     num_data: usize,
     feat_len: u32,
-    out: &mut Array<Atomic<u64>>,
+    out: &mut [Atomic<u64>],
 ) {
     let f = CUBE_POS_X as usize;
     let p = CUBE_POS_Y as usize;
@@ -58,7 +58,7 @@ fn build_full(
     let r = ord_g.len();
     let base = slot_off[f] as usize;
     let col = f * num_data;
-    let sub = SharedMemory::<Atomic<u64>>::new(HIST_LDS_U64);
+    let sub = Shared::<[Atomic<u64>]>::new_slice(HIST_LDS_U64);
     let mut c = UNIT_POS as usize;
     while c < fl {
         sub[c].store(0u64);
@@ -91,14 +91,14 @@ fn build_full(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn build_coalbin(
-    resident_bins: &Array<u8>,
-    leaf_rows: &Array<u32>,
-    ord_g: &Array<f32>,
-    ord_h: &Array<f32>,
-    slot_off: &Array<u32>,
+    resident_bins: &[u8],
+    _leaf_rows: &[u32],
+    ord_g: &[f32],
+    ord_h: &[f32],
+    slot_off: &[u32],
     num_data: usize,
     feat_len: u32,
-    out: &mut Array<Atomic<u64>>,
+    out: &mut [Atomic<u64>],
 ) {
     let f = CUBE_POS_X as usize;
     let p = CUBE_POS_Y as usize;
@@ -108,7 +108,7 @@ fn build_coalbin(
     let r = ord_g.len();
     let base = slot_off[f] as usize;
     let col = f * num_data;
-    let sub = SharedMemory::<Atomic<u64>>::new(HIST_LDS_U64);
+    let sub = Shared::<[Atomic<u64>]>::new_slice(HIST_LDS_U64);
     let mut c = UNIT_POS as usize;
     while c < fl {
         sub[c].store(0u64);
@@ -143,7 +143,7 @@ fn build_coalbin(
 /// config, FULL / COAL_BIN / SEQ_BIN / REAL_ORDER device-time medians + Mr/s so the headline
 /// REAL_ORDER-vs-COAL coalescing headroom is directly readable.
 #[cfg(any(feature = "rocm", feature = "cuda"))]
-fn run<R: cubecl::Runtime>(client: cubecl::prelude::ComputeClient<R>) {
+fn run<R: lgbm_compute::compat::Runtime>(client: lgbm_compute::compat::ComputeClient<R>) {
     use std::time::Instant;
 
     const LAUNCHES: usize = 20;
@@ -189,7 +189,7 @@ fn run<R: cubecl::Runtime>(client: cubecl::prelude::ComputeClient<R>) {
 
         // Time a build-kernel launch batch; return the median device-ms/launch over REPS.
         // Args mirror the kernel signature (bins, rows, ord_g, ord_h, slot_off, scalar,
-        // feat_len, out). Launch form: `ArrayArg::from_raw_parts(handle.clone(), len)`,
+        // feat_len, out). Launch form: `BufferArg::from_raw_parts(handle.clone(), len)`,
         // scalars passed directly, `::<R>` for the generic-fn context (matches
         // histogram.rs:1167).
         macro_rules! bench_build {
@@ -200,18 +200,18 @@ fn run<R: cubecl::Runtime>(client: cubecl::prelude::ComputeClient<R>) {
                     let t = Instant::now();
                     for _ in 0..LAUNCHES {
                         unsafe {
-                            $k::launch_unchecked::<R>(
+                            $k::launch_unchecked(
                                 &client,
                                 CubeCount::Static(FEATS as u32, 1, 1),
                                 CubeDim::new_1d(256),
-                                ArrayArg::from_raw_parts($bins.clone(), FEATS * num_data),
-                                ArrayArg::from_raw_parts($rows.clone(), $nrows),
-                                ArrayArg::from_raw_parts(d_g.clone(), $nrows),
-                                ArrayArg::from_raw_parts(d_h.clone(), $nrows),
-                                ArrayArg::from_raw_parts(d_slot.clone(), FEATS),
+                                BufferArg::from_raw_parts($bins.clone(), FEATS * num_data),
+                                BufferArg::from_raw_parts($rows.clone(), $nrows),
+                                BufferArg::from_raw_parts(d_g.clone(), $nrows),
+                                BufferArg::from_raw_parts(d_h.clone(), $nrows),
+                                BufferArg::from_raw_parts(d_slot.clone(), FEATS),
                                 num_data,
                                 feat_len,
-                                ArrayArg::from_raw_parts(out.clone(), slot_len),
+                                BufferArg::from_raw_parts(out.clone(), slot_len),
                             );
                         }
                     }

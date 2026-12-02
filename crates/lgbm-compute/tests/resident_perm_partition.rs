@@ -276,11 +276,11 @@ mod real_gpu_gated {
     type GpuRt = lgbm_compute::runtime::RocmRuntime;
 
     #[cfg(feature = "cuda")]
-    fn gpu_client() -> cubecl::prelude::ComputeClient<GpuRt> {
+    fn gpu_client() -> lgbm_compute::compat::ComputeClient<GpuRt> {
         lgbm_compute::runtime::cuda_client()
     }
     #[cfg(all(feature = "rocm", not(feature = "cuda")))]
-    fn gpu_client() -> cubecl::prelude::ComputeClient<GpuRt> {
+    fn gpu_client() -> lgbm_compute::compat::ComputeClient<GpuRt> {
         lgbm_compute::runtime::rocm_client()
     }
 
@@ -778,11 +778,11 @@ mod parscan_gate {
     type GpuRt = lgbm_compute::runtime::RocmRuntime;
 
     #[cfg(feature = "cuda")]
-    fn gpu_client() -> cubecl::prelude::ComputeClient<GpuRt> {
+    fn gpu_client() -> lgbm_compute::compat::ComputeClient<GpuRt> {
         lgbm_compute::runtime::cuda_client()
     }
     #[cfg(all(feature = "rocm", not(feature = "cuda")))]
-    fn gpu_client() -> cubecl::prelude::ComputeClient<GpuRt> {
+    fn gpu_client() -> lgbm_compute::compat::ComputeClient<GpuRt> {
         lgbm_compute::runtime::rocm_client()
     }
 

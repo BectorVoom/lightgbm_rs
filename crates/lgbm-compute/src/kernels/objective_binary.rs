@@ -41,6 +41,7 @@
 #![allow(unused_imports)]
 
 use cubecl::prelude::*;
+use crate::compat::ComputeClient;
 use cubecl::server::Handle;
 use lgbm_core::types::K_EPSILON;
 
@@ -72,11 +73,11 @@ fn binary_response<F: Float>(score: F, label_val: F, sigmoid: F) -> F {
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn grad_hess_body<F: Float>(
-    scores: &Array<F>,
-    labels: &Array<F>,
-    weights: &Array<F>,
-    grad: &mut Array<F>,
-    hess: &mut Array<F>,
+    scores: &[F],
+    labels: &[F],
+    weights: &[F],
+    grad: &mut [F],
+    hess: &mut [F],
     sigmoid: F,
     label_weight_neg: F,
     label_weight_pos: F,
@@ -114,11 +115,11 @@ fn grad_hess_body<F: Float>(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn grad_hess_kernel_f64(
-    scores: &Array<f64>,
-    labels: &Array<f64>,
-    weights: &Array<f64>,
-    grad: &mut Array<f64>,
-    hess: &mut Array<f64>,
+    scores: &[f64],
+    labels: &[f64],
+    weights: &[f64],
+    grad: &mut [f64],
+    hess: &mut [f64],
     sigmoid: f64,
     label_weight_neg: f64,
     label_weight_pos: f64,
@@ -153,11 +154,11 @@ fn grad_hess_kernel_f64(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn grad_hess_resident_kernel_f32(
-    scores: &Array<f64>,
-    labels: &Array<f64>,
-    weights: &Array<f64>,
-    grad: &mut Array<f32>,
-    hess: &mut Array<f32>,
+    scores: &[f64],
+    labels: &[f64],
+    weights: &[f64],
+    grad: &mut [f32],
+    hess: &mut [f32],
     sigmoid: f64,
     label_weight_neg: f64,
     label_weight_pos: f64,
@@ -218,7 +219,7 @@ fn validate_gh(scores: usize, labels: usize, weights: Option<usize>) -> Result<(
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if the slices disagree in length.
 #[allow(clippy::too_many_arguments)]
-pub fn get_gradients_on<R: cubecl::Runtime>(
+pub fn get_gradients_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores: &[f64],
     labels: &[f32],
@@ -262,11 +263,11 @@ pub fn get_gradients_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(cube_dim),
-            ArrayArg::from_raw_parts(h_scores, n),
-            ArrayArg::from_raw_parts(h_labels, n),
-            ArrayArg::from_raw_parts(h_weights, w_len),
-            ArrayArg::from_raw_parts(h_grad.clone(), n),
-            ArrayArg::from_raw_parts(h_hess.clone(), n),
+            BufferArg::from_raw_parts(h_scores, n),
+            BufferArg::from_raw_parts(h_labels, n),
+            BufferArg::from_raw_parts(h_weights, w_len),
+            BufferArg::from_raw_parts(h_grad.clone(), n),
+            BufferArg::from_raw_parts(h_hess.clone(), n),
             sigmoid,
             lw_neg,
             lw_pos,
@@ -301,7 +302,7 @@ pub fn get_gradients_on<R: cubecl::Runtime>(
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if `labels`/`weights` disagree with `num_data`.
 #[allow(clippy::too_many_arguments)]
-pub fn get_gradients_resident_on<R: cubecl::Runtime>(
+pub fn get_gradients_resident_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores_handle: &Handle,
     num_data: usize,
@@ -345,11 +346,11 @@ pub fn get_gradients_resident_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(cube_dim),
-            ArrayArg::from_raw_parts(scores_handle.clone(), num_data),
-            ArrayArg::from_raw_parts(h_labels, num_data),
-            ArrayArg::from_raw_parts(h_weights, w_len),
-            ArrayArg::from_raw_parts(h_grad.clone(), num_data),
-            ArrayArg::from_raw_parts(h_hess.clone(), num_data),
+            BufferArg::from_raw_parts(scores_handle.clone(), num_data),
+            BufferArg::from_raw_parts(h_labels, num_data),
+            BufferArg::from_raw_parts(h_weights, w_len),
+            BufferArg::from_raw_parts(h_grad.clone(), num_data),
+            BufferArg::from_raw_parts(h_hess.clone(), num_data),
             sigmoid,
             lw_neg,
             lw_pos,
@@ -376,7 +377,7 @@ pub fn get_gradients_resident_on<R: cubecl::Runtime>(
 /// # Errors
 /// Currently infallible for `num_data > 0` (the `Result` mirrors the sibling
 /// launcher so call sites propagate uniformly).
-pub fn get_gradients_resident_cached_on<R: cubecl::Runtime>(
+pub fn get_gradients_resident_cached_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     scores_handle: &Handle,
     num_data: usize,
@@ -406,11 +407,11 @@ pub fn get_gradients_resident_cached_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(cube_dim),
-            ArrayArg::from_raw_parts(scores_handle.clone(), num_data),
-            ArrayArg::from_raw_parts(residency.labels_f64.clone(), num_data),
-            ArrayArg::from_raw_parts(h_weights, 1),
-            ArrayArg::from_raw_parts(residency.grad.clone(), num_data),
-            ArrayArg::from_raw_parts(residency.hess.clone(), num_data),
+            BufferArg::from_raw_parts(scores_handle.clone(), num_data),
+            BufferArg::from_raw_parts(residency.labels_f64.clone(), num_data),
+            BufferArg::from_raw_parts(h_weights, 1),
+            BufferArg::from_raw_parts(residency.grad.clone(), num_data),
+            BufferArg::from_raw_parts(residency.hess.clone(), num_data),
             sigmoid,
             lw_neg,
             lw_pos,
@@ -427,7 +428,7 @@ pub fn get_gradients_resident_cached_on<R: cubecl::Runtime>(
 /// Elementwise sigmoid ConvertOutput body: `1 / (1 + exp(-sigmoid * x))`. Anchored to
 /// `lgbm_model::objective::convert_binary` (verbatim op order).
 #[cube]
-fn convert_body<F: Float>(input: &Array<F>, out: &mut Array<F>, sigmoid: F) {
+fn convert_body<F: Float>(input: &[F], out: &mut [F], sigmoid: F) {
     let i = ABSOLUTE_POS;
     if i < input.len() {
         let x = input[i];
@@ -436,7 +437,7 @@ fn convert_body<F: Float>(input: &Array<F>, out: &mut Array<F>, sigmoid: F) {
 }
 
 #[cube(launch_unchecked)]
-fn convert_kernel_f64(input: &Array<f64>, out: &mut Array<f64>, sigmoid: f64) {
+fn convert_kernel_f64(input: &[f64], out: &mut [f64], sigmoid: f64) {
     convert_body::<f64>(input, out, sigmoid);
 }
 
@@ -447,7 +448,7 @@ fn convert_kernel_f64(input: &Array<f64>, out: &mut Array<f64>, sigmoid: f64) {
 ///
 /// # Errors
 /// Never (empty → empty); returns `Result` for launcher symmetry.
-pub fn sigmoid_convert_output_on<R: cubecl::Runtime>(
+pub fn sigmoid_convert_output_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     input: &[f64],
     sigmoid: f64,
@@ -469,8 +470,8 @@ pub fn sigmoid_convert_output_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(cube_dim),
-            ArrayArg::from_raw_parts(h_in, n),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_in, n),
+            BufferArg::from_raw_parts(h_out.clone(), n),
             sigmoid,
         );
     }
@@ -505,7 +506,7 @@ pub fn sigmoid_convert_output_on<R: cubecl::Runtime>(
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if `weights` is present and disagrees with
 /// `labels`; propagates the [`reduce_sum_f64_on`] error.
-pub fn boost_from_score_on<R: cubecl::Runtime>(
+pub fn boost_from_score_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     labels: &[f32],
     weights: Option<&[f32]>,
@@ -549,7 +550,7 @@ pub fn boost_from_score_on<R: cubecl::Runtime>(
 /// the one-vs-all label rewrite shared with the multiclass OVA path. `class_id` is
 /// integer-valued (class indices stored as `F`), so the `==` is exact.
 #[cube]
-fn reset_ova_body<F: Float>(labels: &Array<F>, out: &mut Array<F>, class_id: F) {
+fn reset_ova_body<F: Float>(labels: &[F], out: &mut [F], class_id: F) {
     let i = ABSOLUTE_POS;
     if i < labels.len() {
         out[i] = select(labels[i] == class_id, F::new(1.0), F::new(-1.0));
@@ -557,7 +558,7 @@ fn reset_ova_body<F: Float>(labels: &Array<F>, out: &mut Array<F>, class_id: F) 
 }
 
 #[cube(launch_unchecked)]
-fn reset_ova_kernel_f64(labels: &Array<f64>, out: &mut Array<f64>, class_id: f64) {
+fn reset_ova_kernel_f64(labels: &[f64], out: &mut [f64], class_id: f64) {
     reset_ova_body::<f64>(labels, out, class_id);
 }
 
@@ -567,7 +568,7 @@ fn reset_ova_kernel_f64(labels: &Array<f64>, out: &mut Array<f64>, class_id: f64
 ///
 /// # Errors
 /// Never (empty → empty); returns `Result` for launcher symmetry.
-pub fn reset_ova_label_on<R: cubecl::Runtime>(
+pub fn reset_ova_label_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     labels: &[f32],
     class_id: i32,
@@ -590,8 +591,8 @@ pub fn reset_ova_label_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(cube_dim),
-            ArrayArg::from_raw_parts(h_in, n),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_in, n),
+            BufferArg::from_raw_parts(h_out.clone(), n),
             f64::from(class_id),
         );
     }

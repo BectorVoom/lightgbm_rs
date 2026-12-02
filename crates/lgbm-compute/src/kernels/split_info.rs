@@ -45,9 +45,9 @@
 //! resident-pool "allocate once, reuse" convention and the `HIST_LDS_MAX`
 //! comptime-const convention mirrored by [`MAX_CAT_PER_SPLIT`]).
 
+use crate::compat::ComputeClient;
 use core::marker::PhantomData;
 
-use cubecl::prelude::*;
 use cubecl::server::Handle;
 
 use crate::error::ComputeError;
@@ -238,7 +238,7 @@ pub struct DeviceBuffers {
 ///
 /// See the module docs for the field list, the reserved categorical slabs, and the
 /// host-staged slot-copy contract.
-pub struct DeviceSplitInfo<R: cubecl::Runtime> {
+pub struct DeviceSplitInfo<R: crate::compat::Runtime> {
     /// The reserved device-resident SoA handles (allocated once, D-08).
     pub device: DeviceBuffers,
     /// Host-pre-allocated authoritative field buffers (allocated once).
@@ -258,7 +258,7 @@ pub struct DeviceSplitInfo<R: cubecl::Runtime> {
     _runtime: PhantomData<R>,
 }
 
-impl<R: cubecl::Runtime> DeviceSplitInfo<R> {
+impl<R: crate::compat::Runtime> DeviceSplitInfo<R> {
     /// Allocate the SoA record for `num_leaf_slots` slots — **one `client.empty`
     /// per field, exactly once** (D-05/D-08). No allocation happens anywhere else
     /// (no per-split / per-record device alloc).

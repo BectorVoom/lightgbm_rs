@@ -36,13 +36,15 @@
 //! test pins the manual-scan variant. The outcome (intrinsic vs fallback, per
 //! intrinsic, per backend) is recorded in 14-01-SUMMARY.md for 14-03 to consume.
 
-// The cubecl prelude (`#[cube]`, `Array`, `ArrayArg`, `CubeCount`/`CubeDim`,
+// The cubecl prelude (`#[cube]`, `Array`, `BufferArg`, `CubeCount`/`CubeDim`,
 // `plane_*`, `UNIT_POS_PLANE`, `*::as_bytes/from_bytes`) is only needed by the
 // plane probe kernels + their launcher, which are all `rocm`-gated (cubecl-cpu
 // has no plane support — see the cpu test below). Gating the import keeps the
 // default cpu build warning-clean.
 #[cfg(feature = "rocm")]
 use cubecl::prelude::*;
+#[cfg(feature = "rocm")]
+use lgbm_compute::compat::{ComputeClient, Runtime};
 use lgbm_compute::runtime::probe_capabilities;
 
 // --- Probe kernels: one per intrinsic, isolated so a single failed lowering is
@@ -51,28 +53,28 @@ use lgbm_compute::runtime::probe_capabilities;
 
 #[cfg(feature = "rocm")]
 #[cube(launch)]
-fn k_inclusive_sum(input: &Array<f32>, out: &mut Array<f32>) {
+fn k_inclusive_sum(input: &[f32], out: &mut [f32]) {
     let lane = UNIT_POS_PLANE as usize;
     out[lane] = plane_inclusive_sum(input[lane]);
 }
 
 #[cfg(feature = "rocm")]
 #[cube(launch)]
-fn k_exclusive_sum(input: &Array<f32>, out: &mut Array<f32>) {
+fn k_exclusive_sum(input: &[f32], out: &mut [f32]) {
     let lane = UNIT_POS_PLANE as usize;
     out[lane] = plane_exclusive_sum(input[lane]);
 }
 
 #[cfg(feature = "rocm")]
 #[cube(launch)]
-fn k_max(input: &Array<f32>, out: &mut Array<f32>) {
+fn k_max(input: &[f32], out: &mut [f32]) {
     let lane = UNIT_POS_PLANE as usize;
     out[lane] = plane_max(input[lane]);
 }
 
 #[cfg(feature = "rocm")]
 #[cube(launch)]
-fn k_min(input: &Array<f32>, out: &mut Array<f32>) {
+fn k_min(input: &[f32], out: &mut [f32]) {
     let lane = UNIT_POS_PLANE as usize;
     out[lane] = plane_min(input[lane]);
 }
@@ -146,8 +148,8 @@ fn probe_all<R: Runtime>(client: &ComputeClient<R>, plane: u32, tol: f32) {
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(plane),
-            ArrayArg::from_raw_parts(h_in.clone(), n),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_in.clone(), n),
+            BufferArg::from_raw_parts(h_out.clone(), n),
         );
     }
     let got_incl = f32::from_bytes(&client.read_one_unchecked(h_out)).to_vec();
@@ -159,8 +161,8 @@ fn probe_all<R: Runtime>(client: &ComputeClient<R>, plane: u32, tol: f32) {
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(plane),
-            ArrayArg::from_raw_parts(h_in.clone(), n),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_in.clone(), n),
+            BufferArg::from_raw_parts(h_out.clone(), n),
         );
     }
     let got_excl = f32::from_bytes(&client.read_one_unchecked(h_out)).to_vec();
@@ -172,8 +174,8 @@ fn probe_all<R: Runtime>(client: &ComputeClient<R>, plane: u32, tol: f32) {
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(plane),
-            ArrayArg::from_raw_parts(h_in.clone(), n),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_in.clone(), n),
+            BufferArg::from_raw_parts(h_out.clone(), n),
         );
     }
     let got_max = f32::from_bytes(&client.read_one_unchecked(h_out)).to_vec();
@@ -185,8 +187,8 @@ fn probe_all<R: Runtime>(client: &ComputeClient<R>, plane: u32, tol: f32) {
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(plane),
-            ArrayArg::from_raw_parts(h_in.clone(), n),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_in.clone(), n),
+            BufferArg::from_raw_parts(h_out.clone(), n),
         );
     }
     let got_min = f32::from_bytes(&client.read_one_unchecked(h_out)).to_vec();

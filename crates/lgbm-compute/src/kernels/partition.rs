@@ -26,6 +26,7 @@
 use core::marker::PhantomData;
 
 use cubecl::prelude::*;
+use crate::compat::ComputeClient;
 use cubecl::server::Handle;
 
 use crate::error::ComputeError;
@@ -55,8 +56,8 @@ pub fn data_partition_kernel<B: Int>(
     // previous kernel. The narrow widths upload 4× fewer bytes and read 4× less
     // device memory (same pattern as the histogram `<B: Int>` path,
     // histogram.rs:1069).
-    bins: &Array<B>,
-    route: &mut Array<u32>,
+    bins: &[B],
+    route: &mut [u32],
     min_bin: i32,
     max_bin: i32,
     threshold: i32,
@@ -221,8 +222,8 @@ fn gather_route(route: &[u32], n: usize) -> (Vec<u32>, usize) {
 /// `threshold >= num_bin`; [`ComputeError::BinIndexOutOfRange`] for any
 /// `bins.bin(i) >= num_bin`.
 #[allow(clippy::too_many_arguments)]
-pub fn data_partition_native_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn data_partition_native_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     bins: &BinColumn,
     num_bin: u32,
     min_bin: u32,
@@ -274,12 +275,12 @@ pub fn data_partition_native_on<R: cubecl::Runtime>(
         ($w:ty, $slice:expr) => {{
             let h_bins = client.create_from_slice(<$w>::as_bytes($slice));
             unsafe {
-                data_partition_kernel::launch::<$w, R>(
+                data_partition_kernel::launch::<$w>(
                     client,
                     CubeCount::Static(cube_count, 1, 1),
                     CubeDim::new_1d(cube_dim),
-                    ArrayArg::from_raw_parts(h_bins, n),
-                    ArrayArg::from_raw_parts(h_route.clone(), n),
+                    BufferArg::from_raw_parts(h_bins, n),
+                    BufferArg::from_raw_parts(h_route.clone(), n),
                     min_bin as i32,
                     max_bin as i32,
                     threshold as i32,
@@ -382,7 +383,7 @@ pub fn role_assignment(
 /// `[6L, 6L+6)` ON DEVICE so the split point never crosses back to the host.
 /// The grow loop reads the ranges by handle; only the test golden reads them
 /// back ([`Self::read_leaf`]).
-pub struct DeviceLeafSplits<R: cubecl::Runtime> {
+pub struct DeviceLeafSplits<R: crate::compat::Runtime> {
     /// `LEAF_SPLIT_STRIDE * capacity` i32 cells; SLOT `s` owns `[6s, 6s+6)`.
     /// Addressed by an arbitrary slot index — the grow driver uses the per-SPLIT
     /// index so each split's record lands in a fresh, never-recycled slot (the
@@ -404,7 +405,7 @@ pub struct DeviceLeafSplits<R: cubecl::Runtime> {
     _runtime: PhantomData<fn() -> R>,
 }
 
-impl<R: cubecl::Runtime> DeviceLeafSplits<R> {
+impl<R: crate::compat::Runtime> DeviceLeafSplits<R> {
     /// Allocate a zeroed child-range buffer of `capacity` slots on the device.
     ///
     /// # Errors
@@ -519,11 +520,11 @@ impl<R: cubecl::Runtime> DeviceLeafSplits<R> {
         // capacity` (asserted), so the six writes `[6*slot, 6*slot+6)` stay in
         // bounds. Single owner (`ABSOLUTE_POS == 0`). cubecl unsafe confined here.
         unsafe {
-            write_child_ranges_kernel::launch::<R>(
+            write_child_ranges_kernel::launch(
                 client,
                 CubeCount::Static(1, 1, 1),
                 CubeDim::new_1d(1),
-                ArrayArg::from_raw_parts(self.ranges.clone(), ranges_len),
+                BufferArg::from_raw_parts(self.ranges.clone(), ranges_len),
                 slot as u32,
                 split_point,
                 p_begin,
@@ -560,7 +561,7 @@ impl<R: cubecl::Runtime> DeviceLeafSplits<R> {
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 fn write_child_ranges_kernel(
-    ranges: &mut Array<i32>,
+    ranges: &mut [i32],
     leaf_id: u32,
     split_point: i32,
     p_begin: i32,
@@ -609,7 +610,7 @@ fn write_child_ranges_kernel(
 /// out-of-range bin, a length mismatch, or a device launch/readback failure); or
 /// [`ComputeError::Runtime`] if `leaf_id >= leaf_splits.capacity()`.
 #[allow(clippy::too_many_arguments)]
-pub fn partition_child_ranges_device<R: cubecl::Runtime>(
+pub fn partition_child_ranges_device<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     bins: &BinColumn,
     data_indices: &[u32],
@@ -658,11 +659,11 @@ pub fn partition_child_ranges_device<R: cubecl::Runtime>(
     // in-bounds. Single owner (`ABSOLUTE_POS == 0`). cubecl unsafe confined here.
     let ranges_len = LEAF_SPLIT_STRIDE * leaf_splits.capacity;
     unsafe {
-        write_child_ranges_kernel::launch::<R>(
+        write_child_ranges_kernel::launch(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(leaf_splits.ranges.clone(), ranges_len),
+            BufferArg::from_raw_parts(leaf_splits.ranges.clone(), ranges_len),
             leaf_id as u32,
             split_point as i32,
             p_begin,
@@ -699,8 +700,8 @@ pub fn role_assign_count_take() -> u64 {
 /// `roles[3*slot ..+3)`. Single owner (`ABSOLUTE_POS == 0`), integer-only.
 #[cube(launch)]
 fn assign_roles_kernel(
-    ranges: &Array<i32>,
-    roles: &mut Array<i32>,
+    ranges: &[i32],
+    roles: &mut [i32],
     slot: u32,
     next_slot: i32,
     parent_slot: i32,
@@ -731,7 +732,7 @@ fn assign_roles_kernel(
 ///
 /// # Errors
 /// [`ComputeError::Runtime`] if `slot >= leaf_splits.capacity()`.
-pub fn assign_smaller_larger_roles_device<R: cubecl::Runtime>(
+pub fn assign_smaller_larger_roles_device<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     leaf_splits: &DeviceLeafSplits<R>,
     slot: usize,
@@ -753,12 +754,12 @@ pub fn assign_smaller_larger_roles_device<R: cubecl::Runtime>(
     // `[6*slot+2, 6*slot+5]` and writes `[3*slot, 3*slot+3)` stay in-bounds.
     // Single owner (`ABSOLUTE_POS == 0`). cubecl unsafe confined here.
     unsafe {
-        assign_roles_kernel::launch::<R>(
+        assign_roles_kernel::launch(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(leaf_splits.ranges.clone(), ranges_len),
-            ArrayArg::from_raw_parts(leaf_splits.roles.clone(), roles_len),
+            BufferArg::from_raw_parts(leaf_splits.ranges.clone(), ranges_len),
+            BufferArg::from_raw_parts(leaf_splits.roles.clone(), roles_len),
             slot as u32,
             next_slot,
             parent_slot,
@@ -802,7 +803,7 @@ pub fn assign_smaller_larger_roles_device<R: cubecl::Runtime>(
 /// Identity-fill (`out[i] = i`) — seeds the resident permutation at the root
 /// (`0..num_data` in order, the same ascending order the host `perm` iota had).
 #[cube(launch)]
-fn iota_u32_kernel(out: &mut Array<u32>, n: u32) {
+fn iota_u32_kernel(out: &mut [u32], n: u32) {
     let i = ABSOLUTE_POS;
     if i < n as usize {
         out[i] = u32::cast_from(i);
@@ -824,12 +825,12 @@ fn iota_u32_kernel(out: &mut Array<u32>, n: u32) {
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 fn resident_mark_block_scan_kernel<B: Int>(
-    bins: &Array<B>,
-    perm: &Array<u32>,
-    snap: &mut Array<u32>,
-    to_left: &mut Array<u32>,
-    local_excl: &mut Array<u32>,
-    block_totals: &mut Array<u32>,
+    bins: &[B],
+    perm: &[u32],
+    snap: &mut [u32],
+    to_left: &mut [u32],
+    local_excl: &mut [u32],
+    block_totals: &mut [u32],
     col_off: u32,
     p_begin: u32,
     n: u32,
@@ -902,12 +903,12 @@ fn resident_mark_block_scan_kernel<B: Int>(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 fn resident_mark_block_scan_parscan_kernel<B: Int>(
-    bins: &Array<B>,
-    perm: &Array<u32>,
-    snap: &mut Array<u32>,
-    to_left: &mut Array<u32>,
-    local_excl: &mut Array<u32>,
-    block_totals: &mut Array<u32>,
+    bins: &[B],
+    perm: &[u32],
+    snap: &mut [u32],
+    to_left: &mut [u32],
+    local_excl: &mut [u32],
+    block_totals: &mut [u32],
     col_off: u32,
     p_begin: u32,
     n: u32,
@@ -971,7 +972,7 @@ fn resident_mark_block_scan_parscan_kernel<B: Int>(
         lsum += to_left[j];
         j += 1;
     }
-    let mut sums = SharedMemory::<u32>::new(256usize);
+    let mut sums = Shared::<[u32]>::new_slice(256usize);
     sums[t] = lsum;
     sync_cube();
     // Hillis-Steele INCLUSIVE scan over the 256 chunk sums (integer adds — the
@@ -1015,8 +1016,8 @@ fn resident_mark_block_scan_parscan_kernel<B: Int>(
 /// ON DEVICE from the scan instead of a host scalar.
 #[cube(launch)]
 fn resident_scan_totals_write_ranges_kernel(
-    block_totals: &mut Array<u32>,
-    ranges: &mut Array<i32>,
+    block_totals: &mut [u32],
+    ranges: &mut [i32],
     num_blocks: u32,
     leaf_id: u32,
     p_begin: i32,
@@ -1053,11 +1054,11 @@ fn resident_scan_totals_write_ranges_kernel(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 fn resident_scatter_kernel(
-    snap: &Array<u32>,
-    to_left: &Array<u32>,
-    local_excl: &Array<u32>,
-    block_totals: &Array<u32>,
-    perm: &mut Array<u32>,
+    snap: &[u32],
+    to_left: &[u32],
+    local_excl: &[u32],
+    block_totals: &[u32],
+    perm: &mut [u32],
     p_begin: u32,
     n: u32,
     block_size: u32,
@@ -1090,13 +1091,13 @@ fn resident_scatter_kernel(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 fn resident_scatter_fused_bc_smem_kernel(
-    snap: &Array<u32>,
-    to_left: &Array<u32>,
-    local_excl: &Array<u32>,
+    snap: &[u32],
+    to_left: &[u32],
+    local_excl: &[u32],
     // RAW per-block left counts (stage A output; NOT exclusive-scanned — stage B skipped).
-    block_totals: &Array<u32>,
-    perm: &mut Array<u32>,
-    ranges: &mut Array<i32>,
+    block_totals: &[u32],
+    perm: &mut [u32],
+    ranges: &mut [i32],
     p_begin: u32,
     n: u32,
     block_size: u32,
@@ -1109,7 +1110,7 @@ fn resident_scatter_fused_bc_smem_kernel(
     // SharedMemory[1] = the left TOTAL (`Σ block_totals[0..num_blocks]`, the split point).
     // Only unit 0 computes them (the ≤`num_blocks`-add serial sum), so the redundant
     // per-unit recompute of the fused-bc kernel is gone.
-    let mut base_total = SharedMemory::<u32>::new(2usize);
+    let mut base_total = Shared::<[u32]>::new_slice(2usize);
     if UNIT_POS == 0 {
         let mut acc = 0u32;
         let mut base_b = 0u32;
@@ -1167,12 +1168,12 @@ fn resident_scatter_fused_bc_smem_kernel(
 #[cube(launch)]
 #[allow(clippy::too_many_arguments)]
 fn resident_scatter_fused_bc_smem_parscan_kernel(
-    snap: &Array<u32>,
-    to_left: &Array<u32>,
-    local_excl: &Array<u32>,
-    block_totals: &Array<u32>,
-    perm: &mut Array<u32>,
-    ranges: &mut Array<i32>,
+    snap: &[u32],
+    to_left: &[u32],
+    local_excl: &[u32],
+    block_totals: &[u32],
+    perm: &mut [u32],
+    ranges: &mut [i32],
     p_begin: u32,
     n: u32,
     block_size: u32,
@@ -1196,7 +1197,7 @@ fn resident_scatter_fused_bc_smem_parscan_kernel(
         }
         k += cd;
     }
-    let mut sp = SharedMemory::<u32>::new(512usize);
+    let mut sp = Shared::<[u32]>::new_slice(512usize);
     sp[t] = part_prefix;
     sp[t + cd] = part_total;
     sync_cube();
@@ -1281,7 +1282,7 @@ pub fn set_partition_parscan_override(v: Option<bool>) {
 /// (an offset Handle view — no per-build `create_from_slice` row upload); the
 /// end-of-grow layout rebuild reads the whole buffer back ONCE
 /// ([`Self::read_perm`]).
-pub struct ResidentPermPartition<R: cubecl::Runtime> {
+pub struct ResidentPermPartition<R: crate::compat::Runtime> {
     /// The resident permutation, `num_data` u32 cells. Identity after `new`.
     perm: Handle,
     /// Stage-A snapshot of the parent span's row ids (scatter input).
@@ -1303,7 +1304,7 @@ pub struct ResidentPermPartition<R: cubecl::Runtime> {
 /// it for any `n`).
 const MAX_SCAN_BLOCKS: usize = 1024;
 
-impl<R: cubecl::Runtime> ResidentPermPartition<R> {
+impl<R: crate::compat::Runtime> ResidentPermPartition<R> {
     /// Allocate the perm + scratch buffers and seed the permutation with the
     /// identity (`0..num_data`) via one tiny device launch.
     ///
@@ -1353,11 +1354,11 @@ impl<R: cubecl::Runtime> ResidentPermPartition<R> {
         // SAFETY: `perm` is sized exactly `num_data` u32 cells and outlives the
         // launch; the kernel bounds-guards `i < n`. cubecl unsafe confined here.
         unsafe {
-            iota_u32_kernel::launch::<R>(
+            iota_u32_kernel::launch(
                 client,
                 CubeCount::Static(cube_count, 1, 1),
                 CubeDim::new_1d(cube_dim),
-                ArrayArg::from_raw_parts(self.perm.clone(), num_data),
+                BufferArg::from_raw_parts(self.perm.clone(), num_data),
                 num_data as u32,
             );
         }
@@ -1365,7 +1366,7 @@ impl<R: cubecl::Runtime> ResidentPermPartition<R> {
 
     /// An offset Handle VIEW of the resident permutation starting at row-slot
     /// `begin` — the leaf's rows `perm[begin..begin+count)` for a histogram build
-    /// (`ArrayArg::from_raw_parts(view, count)` at the launch site). No copy, no
+    /// (`BufferArg::from_raw_parts(view, count)` at the launch site). No copy, no
     /// upload; `Handle` is ref-counted so the clone is cheap.
     #[must_use]
     pub fn rows_view(&self, begin: usize) -> Handle {
@@ -1477,7 +1478,7 @@ impl<R: cubecl::Runtime> ResidentPermPartition<R> {
         }
         macro_rules! launch_mark {
             ($w:ty) => {
-                if partition_parscan_enabled() && <R as cubecl::Runtime>::name(client) != "cpu" {
+                if partition_parscan_enabled() && client.name() != "cpu" {
                     launch_mark_inner!($w, resident_mark_block_scan_parscan_kernel)
                 } else {
                     launch_mark_inner!($w, resident_mark_block_scan_kernel)
@@ -1487,16 +1488,16 @@ impl<R: cubecl::Runtime> ResidentPermPartition<R> {
         macro_rules! launch_mark_inner {
             ($w:ty, $kernel:ident) => {
                 unsafe {
-                    $kernel::launch::<$w, R>(
+                    $kernel::launch::<$w>(
                         client,
                         CubeCount::Static(num_blocks as u32, 1, 1),
                         CubeDim::new_1d(256),
-                        ArrayArg::from_raw_parts(resident_bins.clone(), bins_len),
-                        ArrayArg::from_raw_parts(self.perm.clone(), self.num_data),
-                        ArrayArg::from_raw_parts(self.snap.clone(), self.num_data),
-                        ArrayArg::from_raw_parts(self.to_left.clone(), self.num_data),
-                        ArrayArg::from_raw_parts(self.local_excl.clone(), self.num_data),
-                        ArrayArg::from_raw_parts(self.block_totals.clone(), MAX_SCAN_BLOCKS + 1),
+                        BufferArg::from_raw_parts(resident_bins.clone(), bins_len),
+                        BufferArg::from_raw_parts(self.perm.clone(), self.num_data),
+                        BufferArg::from_raw_parts(self.snap.clone(), self.num_data),
+                        BufferArg::from_raw_parts(self.to_left.clone(), self.num_data),
+                        BufferArg::from_raw_parts(self.local_excl.clone(), self.num_data),
+                        BufferArg::from_raw_parts(self.block_totals.clone(), MAX_SCAN_BLOCKS + 1),
                         col_off as u32,
                         p_begin as u32,
                         n as u32,
@@ -1523,7 +1524,7 @@ impl<R: cubecl::Runtime> ResidentPermPartition<R> {
         }
 
         let ranges_len = LEAF_SPLIT_STRIDE * leaf_splits.capacity;
-        if partition_fuse_bc_smem_enabled() && <R as cubecl::Runtime>::name(client) != "cpu" {
+        if partition_fuse_bc_smem_enabled() && client.name() != "cpu" {
             // ---- SHARED-MEMORY FUSED stage B+C (one launch, real device only): the
             // cube-per-block scatter with unit 0 computing this block's exclusive base +
             // total ONCE into SharedMemory (vs the redundant per-unit sum below). Same
@@ -1536,16 +1537,16 @@ impl<R: cubecl::Runtime> ResidentPermPartition<R> {
             macro_rules! launch_scatter_bc {
                 ($kernel:ident) => {
                     unsafe {
-                        $kernel::launch::<R>(
+                        $kernel::launch(
                             client,
                             CubeCount::Static(num_blocks as u32, 1, 1),
                             CubeDim::new_1d(256),
-                            ArrayArg::from_raw_parts(self.snap.clone(), self.num_data),
-                            ArrayArg::from_raw_parts(self.to_left.clone(), self.num_data),
-                            ArrayArg::from_raw_parts(self.local_excl.clone(), self.num_data),
-                            ArrayArg::from_raw_parts(self.block_totals.clone(), MAX_SCAN_BLOCKS + 1),
-                            ArrayArg::from_raw_parts(self.perm.clone(), self.num_data),
-                            ArrayArg::from_raw_parts(leaf_splits.ranges.clone(), ranges_len),
+                            BufferArg::from_raw_parts(self.snap.clone(), self.num_data),
+                            BufferArg::from_raw_parts(self.to_left.clone(), self.num_data),
+                            BufferArg::from_raw_parts(self.local_excl.clone(), self.num_data),
+                            BufferArg::from_raw_parts(self.block_totals.clone(), MAX_SCAN_BLOCKS + 1),
+                            BufferArg::from_raw_parts(self.perm.clone(), self.num_data),
+                            BufferArg::from_raw_parts(leaf_splits.ranges.clone(), ranges_len),
                             p_begin as u32,
                             n as u32,
                             block_size,
@@ -1569,12 +1570,12 @@ impl<R: cubecl::Runtime> ResidentPermPartition<R> {
         // so the sentinel write is in range); `ranges` holds `6*num_leaves` cells and
         // `leaf_id < num_leaves` (checked above). Single owner. cubecl unsafe confined.
         unsafe {
-            resident_scan_totals_write_ranges_kernel::launch::<R>(
+            resident_scan_totals_write_ranges_kernel::launch(
                 client,
                 CubeCount::Static(1, 1, 1),
                 CubeDim::new_1d(1),
-                ArrayArg::from_raw_parts(self.block_totals.clone(), MAX_SCAN_BLOCKS + 1),
-                ArrayArg::from_raw_parts(leaf_splits.ranges.clone(), ranges_len),
+                BufferArg::from_raw_parts(self.block_totals.clone(), MAX_SCAN_BLOCKS + 1),
+                BufferArg::from_raw_parts(leaf_splits.ranges.clone(), ranges_len),
                 num_blocks as u32,
                 leaf_id as u32,
                 p_begin,
@@ -1590,15 +1591,15 @@ impl<R: cubecl::Runtime> ResidentPermPartition<R> {
         let cube_dim = 256u32;
         let cube_count = (n as u32).div_ceil(cube_dim);
         unsafe {
-            resident_scatter_kernel::launch::<R>(
+            resident_scatter_kernel::launch(
                 client,
                 CubeCount::Static(cube_count, 1, 1),
                 CubeDim::new_1d(cube_dim),
-                ArrayArg::from_raw_parts(self.snap.clone(), self.num_data),
-                ArrayArg::from_raw_parts(self.to_left.clone(), self.num_data),
-                ArrayArg::from_raw_parts(self.local_excl.clone(), self.num_data),
-                ArrayArg::from_raw_parts(self.block_totals.clone(), MAX_SCAN_BLOCKS + 1),
-                ArrayArg::from_raw_parts(self.perm.clone(), self.num_data),
+                BufferArg::from_raw_parts(self.snap.clone(), self.num_data),
+                BufferArg::from_raw_parts(self.to_left.clone(), self.num_data),
+                BufferArg::from_raw_parts(self.local_excl.clone(), self.num_data),
+                BufferArg::from_raw_parts(self.block_totals.clone(), MAX_SCAN_BLOCKS + 1),
+                BufferArg::from_raw_parts(self.perm.clone(), self.num_data),
                 p_begin as u32,
                 n as u32,
                 block_size,
@@ -1653,8 +1654,8 @@ pub fn set_partition_fuse_bc_smem_override(v: Option<bool>) {
 /// variant additionally requires a real device (cubecl-cpu cannot lower it); the
 /// redundant-sum variant runs anywhere. SMEM wins when both gates are on.
 #[must_use]
-pub fn partition_bc_fused<R: cubecl::Runtime>(client: &ComputeClient<R>) -> bool {
-    partition_fuse_bc_smem_enabled() && <R as cubecl::Runtime>::name(client) != "cpu"
+pub fn partition_bc_fused<R: crate::compat::Runtime>(client: &ComputeClient<R>) -> bool {
+    partition_fuse_bc_smem_enabled() && client.name() != "cpu"
 }
 
 #[cfg(test)]

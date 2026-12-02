@@ -44,11 +44,12 @@ GPU backends are opt-in Cargo features (`rocm`, `cuda` on the `lgbm` crate); the
 
 ### Patched CubeCL
 
-The workspace `[patch.crates-io]` points `cubecl-common` and `cubecl-cuda` at
-`vendor/`. The patches are performance levers that are off by default
-(`CUBECL_DEVICE_INLINE`, `CUBECL_CUDA_INFO_ARENA`, `CUBECL_CUDA_LAUNCH_PROF`) and
-are byte-for-byte upstream behavior otherwise. Downstream users of published crates
-get upstream CubeCL.
+The workspace `[patch.crates-io]` points `cubecl-common` and `cubecl-llvm` (both
+0.11.4) at `vendor/`. `cubecl-common` carries an env-gated performance lever
+(`CUBECL_DEVICE_INLINE`) and is byte-for-byte upstream behavior otherwise.
+`cubecl-llvm` disables upstream's automatic `a*b±c → fma` fusion on the CPU target
+only, which keeps the cubecl-cpu anchor bit-exact with the C++ reference. Downstream
+users of published crates get upstream CubeCL.
 
 ## License
 

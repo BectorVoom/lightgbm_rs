@@ -166,7 +166,7 @@ pub fn divide_cuda_feature_groups(
 ///
 /// `R` is currently carried only as a marker; the device-buffer handle fields are
 /// filled by Plan 15-02/15-03 (the `bit_type` × `row_ptr_type` 3×3 buffers).
-pub struct CudaRowData<R: cubecl::Runtime> {
+pub struct CudaRowData<R: crate::compat::Runtime> {
     /// The feature-partition layout the histogram launcher consumes.
     pub layout: FeaturePartitionLayout,
     /// Whether the store is sparse (CSR) vs dense.
@@ -190,7 +190,7 @@ pub struct CudaRowData<R: cubecl::Runtime> {
     _runtime: PhantomData<R>,
 }
 
-impl<R: cubecl::Runtime> CudaRowData<R> {
+impl<R: crate::compat::Runtime> CudaRowData<R> {
     /// The live bin buffer width selector ∈ {8, 16, 32} (`bit_type()`).
     #[must_use]
     pub fn bit_type(&self) -> u32 {
@@ -270,7 +270,7 @@ impl<R: cubecl::Runtime> CudaRowData<R> {
     /// [`ComputeError`] on an unsupported `bit_type` width (Pitfall 2: never a
     /// silent widen).
     pub fn get_dense_data_partitioned(
-        client: &cubecl::prelude::ComputeClient<R>,
+        client: &crate::compat::ComputeClient<R>,
         columns: &[BinColumn],
         layout: &FeaturePartitionLayout,
     ) -> Result<Self, ComputeError> {
@@ -341,7 +341,7 @@ impl<R: cubecl::Runtime> CudaRowData<R> {
     /// # Errors
     /// [`ComputeError`] on an unsupported `bit_type`/`row_ptr_type` width.
     pub fn get_sparse_data_partitioned(
-        client: &cubecl::prelude::ComputeClient<R>,
+        client: &crate::compat::ComputeClient<R>,
         columns: &[BinColumn],
         layout: &FeaturePartitionLayout,
         row_ptr_bit_type: u32,
@@ -461,7 +461,7 @@ impl<R: cubecl::Runtime> CudaRowData<R> {
     /// [`ComputeError`] if `(row, column)` is out of range.
     pub fn read_bin(
         &self,
-        client: &cubecl::prelude::ComputeClient<R>,
+        client: &crate::compat::ComputeClient<R>,
         row: usize,
         column: usize,
     ) -> Result<u32, ComputeError> {
@@ -497,7 +497,7 @@ impl<R: cubecl::Runtime> CudaRowData<R> {
     /// [`ComputeError`] if any index is out of range.
     pub fn read_partition_local_bin(
         &self,
-        client: &cubecl::prelude::ComputeClient<R>,
+        client: &crate::compat::ComputeClient<R>,
         partition: usize,
         local_row: usize,
         local_column: usize,
@@ -543,7 +543,7 @@ impl<R: cubecl::Runtime> CudaRowData<R> {
     /// `read_one_unchecked` round-trip — no kernel launch, no `unsafe` (CMP-01).
     fn read_stored_cell(
         &self,
-        client: &cubecl::prelude::ComputeClient<R>,
+        client: &crate::compat::ComputeClient<R>,
         partition: usize,
         row: usize,
         column: usize,
@@ -673,8 +673,8 @@ impl PtrInt for u64 {
 ///
 /// # Errors
 /// [`ComputeError`] if any row-pointer offset exceeds `P::MAX`.
-fn init_sparse_data<R: cubecl::Runtime, B: StoreInt, P: PtrInt>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn init_sparse_data<R: crate::compat::Runtime, B: StoreInt, P: PtrInt>(
+    client: &crate::compat::ComputeClient<R>,
     vals_u32: &[u32],
     row_ptr_usize: &[usize],
 ) -> Result<(Handle, Option<Handle>), ComputeError> {
@@ -702,8 +702,8 @@ fn init_sparse_data<R: cubecl::Runtime, B: StoreInt, P: PtrInt>(
 ///
 /// # Errors
 /// [`ComputeError`] on an unsupported `bit_type` (Pitfall 2 — never a silent widen).
-fn upload_store_buffer<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn upload_store_buffer<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     vals_u32: &[u32],
     bit_type: u32,
 ) -> Result<Handle, ComputeError> {

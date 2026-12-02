@@ -41,9 +41,9 @@ use lgbm_compute::kernels::best_split::root_grad_hess_sum_device;
 /// (Conventions gotcha honored: loop-carried mutables init from a plain literal.)
 #[cube(launch_unchecked)]
 fn root_grad_hess_kernel_f64_reg(
-    grad: &Array<f32>,
-    hess: &Array<f32>,
-    out: &mut Array<f64>,
+    grad: &[f32],
+    hess: &[f32],
+    out: &mut [f64],
     n: u32,
 ) {
     let mut g = 0.0f64;
@@ -59,8 +59,8 @@ fn root_grad_hess_kernel_f64_reg(
 
 /// Launch wrapper for the register variant — mirrors `root_grad_hess_sum_device`
 /// byte-for-byte (Static(1,1,1) single-owner geometry + blocking 16-byte readback).
-fn root_fold_reg_variant<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn root_fold_reg_variant<R: lgbm_compute::compat::Runtime>(
+    client: &lgbm_compute::compat::ComputeClient<R>,
     grad: &cubecl::server::Handle,
     hess: &cubecl::server::Handle,
     num_data: usize,
@@ -71,9 +71,9 @@ fn root_fold_reg_variant<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(grad.clone(), num_data),
-            ArrayArg::from_raw_parts(hess.clone(), num_data),
-            ArrayArg::from_raw_parts(h_out.clone(), 2),
+            BufferArg::from_raw_parts(grad.clone(), num_data),
+            BufferArg::from_raw_parts(hess.clone(), num_data),
+            BufferArg::from_raw_parts(h_out.clone(), 2),
             num_data as u32,
         );
     }
@@ -115,7 +115,7 @@ fn median_ns(mut v: Vec<u128>) -> (u128, u128, u128) {
     (v[n / 4], v[n / 2], v[(3 * n) / 4])
 }
 
-fn bench<R: cubecl::Runtime>(client: &cubecl::prelude::ComputeClient<R>, backend: &str) {
+fn bench<R: lgbm_compute::compat::Runtime>(client: &lgbm_compute::compat::ComputeClient<R>, backend: &str) {
     let sizes: Vec<usize> = std::env::var("SPIKE075_SIZES")
         .ok()
         .map(|s| s.split(',').filter_map(|t| t.trim().parse().ok()).collect())

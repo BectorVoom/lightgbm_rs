@@ -45,14 +45,14 @@ const SCALE: f32 = 1_073_741_824.0; // 2^30 (== production SCALE_F32)
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn build_full(
-    resident_bins: &Array<u8>,
-    leaf_rows: &Array<u32>,
-    ord_g: &Array<f32>,
-    ord_h: &Array<f32>,
-    slot_off: &Array<u32>,
+    resident_bins: &[u8],
+    leaf_rows: &[u32],
+    ord_g: &[f32],
+    ord_h: &[f32],
+    slot_off: &[u32],
     num_data: usize,
     feat_len: u32,
-    out: &mut Array<Atomic<u64>>,
+    out: &mut [Atomic<u64>],
 ) {
     let f = CUBE_POS_X as usize;
     let p = CUBE_POS_Y as usize;
@@ -62,7 +62,7 @@ fn build_full(
     let r = ord_g.len();
     let base = slot_off[f] as usize;
     let col = f * num_data;
-    let sub = SharedMemory::<Atomic<u64>>::new(HIST_LDS_U64);
+    let sub = Shared::<[Atomic<u64>]>::new_slice(HIST_LDS_U64);
     let mut c = UNIT_POS as usize;
     while c < fl {
         sub[c].store(0u64);
@@ -95,10 +95,10 @@ fn build_full(
 #[cfg(any(feature = "rocm", feature = "cuda"))]
 #[cube(launch_unchecked)]
 fn reorder_bins(
-    resident_bins: &Array<u8>,
-    leaf_rows: &Array<u32>,
+    resident_bins: &[u8],
+    leaf_rows: &[u32],
     num_data: usize,
-    scratch: &mut Array<u8>,
+    scratch: &mut [u8],
 ) {
     let f = CUBE_POS_X as usize;
     let p = CUBE_POS_Y as usize;
@@ -123,13 +123,13 @@ fn reorder_bins(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn build_coal_over_reordered(
-    scratch: &Array<u8>,
-    ord_g: &Array<f32>,
-    ord_h: &Array<f32>,
-    slot_off: &Array<u32>,
+    scratch: &[u8],
+    ord_g: &[f32],
+    ord_h: &[f32],
+    slot_off: &[u32],
     r: usize,
     feat_len: u32,
-    out: &mut Array<Atomic<u64>>,
+    out: &mut [Atomic<u64>],
 ) {
     let f = CUBE_POS_X as usize;
     let p = CUBE_POS_Y as usize;
@@ -138,7 +138,7 @@ fn build_coal_over_reordered(
     let fl = feat_len as usize;
     let base = slot_off[f] as usize;
     let out_col = f * r;
-    let sub = SharedMemory::<Atomic<u64>>::new(HIST_LDS_U64);
+    let sub = Shared::<[Atomic<u64>]>::new_slice(HIST_LDS_U64);
     let mut c = UNIT_POS as usize;
     while c < fl {
         sub[c].store(0u64);
@@ -168,7 +168,7 @@ fn build_coal_over_reordered(
 /// cuda (real NVIDIA) backends. Prints REAL_ORDER (production baseline) vs REORDER+COAL_OVER
 /// (candidate pipeline) medians + Mr/s, and the net verdict.
 #[cfg(any(feature = "rocm", feature = "cuda"))]
-fn run<R: cubecl::Runtime>(client: cubecl::prelude::ComputeClient<R>) {
+fn run<R: lgbm_compute::compat::Runtime>(client: lgbm_compute::compat::ComputeClient<R>) {
     use std::time::Instant;
 
     const LAUNCHES: usize = 20;
@@ -218,18 +218,18 @@ fn run<R: cubecl::Runtime>(client: cubecl::prelude::ComputeClient<R>) {
             let t = Instant::now();
             for _ in 0..LAUNCHES {
                 unsafe {
-                    build_full::launch_unchecked::<R>(
+                    build_full::launch_unchecked(
                         &client,
                         CubeCount::Static(FEATS as u32, 1, 1),
                         CubeDim::new_1d(256),
-                        ArrayArg::from_raw_parts(d_bins.clone(), FEATS * num_data),
-                        ArrayArg::from_raw_parts(d_rows_real.clone(), r_real),
-                        ArrayArg::from_raw_parts(d_g.clone(), r_real),
-                        ArrayArg::from_raw_parts(d_h.clone(), r_real),
-                        ArrayArg::from_raw_parts(d_slot.clone(), FEATS),
+                        BufferArg::from_raw_parts(d_bins.clone(), FEATS * num_data),
+                        BufferArg::from_raw_parts(d_rows_real.clone(), r_real),
+                        BufferArg::from_raw_parts(d_g.clone(), r_real),
+                        BufferArg::from_raw_parts(d_h.clone(), r_real),
+                        BufferArg::from_raw_parts(d_slot.clone(), FEATS),
                         num_data,
                         feat_len,
-                        ArrayArg::from_raw_parts(out.clone(), slot_len),
+                        BufferArg::from_raw_parts(out.clone(), slot_len),
                     );
                 }
             }
@@ -251,14 +251,14 @@ fn run<R: cubecl::Runtime>(client: cubecl::prelude::ComputeClient<R>) {
             let t0 = Instant::now();
             for _ in 0..LAUNCHES {
                 unsafe {
-                    reorder_bins::launch_unchecked::<R>(
+                    reorder_bins::launch_unchecked(
                         &client,
                         CubeCount::Static(FEATS as u32, 1, 1),
                         CubeDim::new_1d(256),
-                        ArrayArg::from_raw_parts(d_bins.clone(), FEATS * num_data),
-                        ArrayArg::from_raw_parts(d_rows_real.clone(), r_real),
+                        BufferArg::from_raw_parts(d_bins.clone(), FEATS * num_data),
+                        BufferArg::from_raw_parts(d_rows_real.clone(), r_real),
                         num_data,
-                        ArrayArg::from_raw_parts(scratch.clone(), scratch_len),
+                        BufferArg::from_raw_parts(scratch.clone(), scratch_len),
                     );
                 }
             }
@@ -268,17 +268,17 @@ fn run<R: cubecl::Runtime>(client: cubecl::prelude::ComputeClient<R>) {
             let t1 = Instant::now();
             for _ in 0..LAUNCHES {
                 unsafe {
-                    build_coal_over_reordered::launch_unchecked::<R>(
+                    build_coal_over_reordered::launch_unchecked(
                         &client,
                         CubeCount::Static(FEATS as u32, 1, 1),
                         CubeDim::new_1d(256),
-                        ArrayArg::from_raw_parts(scratch.clone(), scratch_len),
-                        ArrayArg::from_raw_parts(d_g.clone(), r_real),
-                        ArrayArg::from_raw_parts(d_h.clone(), r_real),
-                        ArrayArg::from_raw_parts(d_slot.clone(), FEATS),
+                        BufferArg::from_raw_parts(scratch.clone(), scratch_len),
+                        BufferArg::from_raw_parts(d_g.clone(), r_real),
+                        BufferArg::from_raw_parts(d_h.clone(), r_real),
+                        BufferArg::from_raw_parts(d_slot.clone(), FEATS),
                         r_real,
                         feat_len,
-                        ArrayArg::from_raw_parts(out.clone(), slot_len),
+                        BufferArg::from_raw_parts(out.clone(), slot_len),
                     );
                 }
             }

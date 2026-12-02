@@ -62,7 +62,7 @@ pub struct ColumnFeatureMeta {
 /// the two layouts coexist; this is `in_cuda_data_by_column`). All buffers are
 /// uploaded ONCE at construction (D-09) and have NO consumer this phase — the
 /// Phase-18 tree-walk prediction kernel is the consumer.
-pub struct CudaColumnData<R: cubecl::Runtime> {
+pub struct CudaColumnData<R: crate::compat::Runtime> {
     /// Per-feature numeric meta, one entry per feature (parallel to the columns).
     pub feature_meta: Vec<ColumnFeatureMeta>,
     /// Per-column device buffer handles (column-major), uploaded ONCE at native
@@ -77,7 +77,7 @@ pub struct CudaColumnData<R: cubecl::Runtime> {
     _runtime: PhantomData<R>,
 }
 
-impl<R: cubecl::Runtime> CudaColumnData<R> {
+impl<R: crate::compat::Runtime> CudaColumnData<R> {
     /// Upload the column-major binned store: one device buffer per [`BinColumn`] at
     /// its native width, plus the per-feature [`ColumnFeatureMeta`]. Mirrors
     /// `CUDAColumnData::Init` (§3 / §14).
@@ -93,7 +93,7 @@ impl<R: cubecl::Runtime> CudaColumnData<R> {
     /// entry per column, or [`ComputeError::Runtime`] on a per-column buffer length
     /// product that overflows `usize` (T-15-PART) or an unsupported column width.
     pub fn new(
-        client: &cubecl::prelude::ComputeClient<R>,
+        client: &crate::compat::ComputeClient<R>,
         columns: &[BinColumn],
         feature_meta: Vec<ColumnFeatureMeta>,
     ) -> Result<Self, ComputeError> {
@@ -143,7 +143,7 @@ impl<R: cubecl::Runtime> CudaColumnData<R> {
     /// [`ComputeError::Runtime`] if `column` is out of range.
     pub fn read_column(
         &self,
-        client: &cubecl::prelude::ComputeClient<R>,
+        client: &crate::compat::ComputeClient<R>,
         column: usize,
     ) -> Result<Vec<u32>, ComputeError> {
         if column >= self.column_handles.len() {
@@ -182,8 +182,8 @@ fn column_bit_width(col: &BinColumn) -> u32 {
 /// # Errors
 /// [`ComputeError::Runtime`] on an unsupported `bit_type` (Pitfall 2 — never a
 /// silent widen).
-fn upload_column_buffer<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn upload_column_buffer<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     vals_u32: &[u32],
     bit_type: u32,
 ) -> Result<Handle, ComputeError> {

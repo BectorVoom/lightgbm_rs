@@ -33,6 +33,7 @@
 //! default behind the `LGBM_CUDA_ON_DEVICE` seam (the boosting-layer toggle keys off
 //! [`crate::cuda_on_device_enabled`]).
 
+use crate::compat::ComputeClient;
 use cubecl::prelude::*;
 
 use crate::error::ComputeError;
@@ -45,7 +46,7 @@ use crate::error::ComputeError;
 /// `AddScoreConstantKernel` body: `score[offset + i] += val` for `i < num_data`.
 /// Mirrors the host `ScoreUpdater::add_constant` (score_updater.rs:82-88).
 #[cube]
-fn add_constant_body(score: &mut Array<f64>, val: f64, offset: u32, num_data: u32) {
+fn add_constant_body(score: &mut [f64], val: f64, offset: u32, num_data: u32) {
     let i = ABSOLUTE_POS;
     if i < num_data as usize {
         score[offset as usize + i] += val;
@@ -55,7 +56,7 @@ fn add_constant_body(score: &mut Array<f64>, val: f64, offset: u32, num_data: u3
 /// `MultiplyScoreConstantKernel` body: `score[offset + i] *= val` for `i < num_data`.
 /// Mirrors the host `ScoreUpdater::multiply_score` (score_updater.rs:98-104).
 #[cube]
-fn multiply_constant_body(score: &mut Array<f64>, val: f64, offset: u32, num_data: u32) {
+fn multiply_constant_body(score: &mut [f64], val: f64, offset: u32, num_data: u32) {
     let i = ABSOLUTE_POS;
     if i < num_data as usize {
         score[offset as usize + i] *= val;
@@ -66,14 +67,14 @@ fn multiply_constant_body(score: &mut Array<f64>, val: f64, offset: u32, num_dat
 /// The ROCm f32-storage mirror would instantiate the same body over the
 /// resident buffer.
 #[cube(launch_unchecked)]
-fn add_score_constant_kernel_f64(score: &mut Array<f64>, val: f64, offset: u32, num_data: u32) {
+fn add_score_constant_kernel_f64(score: &mut [f64], val: f64, offset: u32, num_data: u32) {
     add_constant_body(score, val, offset, num_data);
 }
 
 /// f64 cpu-anchor `MultiplyScoreConstant` wrapper.
 #[cube(launch_unchecked)]
 fn multiply_score_constant_kernel_f64(
-    score: &mut Array<f64>,
+    score: &mut [f64],
     val: f64,
     offset: u32,
     num_data: u32,
@@ -122,7 +123,7 @@ fn checked_slice(score_len: usize, num_data: i32, tree_id: i32) -> Result<usize,
 /// num_data)` on device, and reads the whole buffer back (the host-mirror shape —
 /// the boosting toggle keeps this resident across iterations, mirroring back only
 /// when a non-resident consumer reads).
-fn apply_constant_on<R: cubecl::Runtime>(
+fn apply_constant_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     op: ConstantOp,
     score: &[f64],
@@ -154,7 +155,7 @@ fn apply_constant_on<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(cube_count, 1, 1),
                 CubeDim::new_1d(cube_dim),
-                ArrayArg::from_raw_parts(h_score.clone(), n),
+                BufferArg::from_raw_parts(h_score.clone(), n),
                 val,
                 offset_u32,
                 nd_u32,
@@ -163,7 +164,7 @@ fn apply_constant_on<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(cube_count, 1, 1),
                 CubeDim::new_1d(cube_dim),
-                ArrayArg::from_raw_parts(h_score.clone(), n),
+                BufferArg::from_raw_parts(h_score.clone(), n),
                 val,
                 offset_u32,
                 nd_u32,
@@ -186,7 +187,7 @@ fn apply_constant_on<R: cubecl::Runtime>(
 /// [`ComputeError::Runtime`] if `num_data < 0` / `tree_id < 0` / the `offset`
 /// arithmetic overflows; [`ComputeError::LengthMismatch`] if `[offset, offset +
 /// num_data)` does not fit inside `score`.
-pub fn add_score_constant_on<R: cubecl::Runtime>(
+pub fn add_score_constant_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     score: &[f64],
     num_data: i32,
@@ -207,7 +208,7 @@ pub fn add_score_constant_on<R: cubecl::Runtime>(
 /// [`ComputeError::Runtime`] if `num_data < 0` / `tree_id < 0` / the `offset`
 /// arithmetic overflows; [`ComputeError::LengthMismatch`] if `[offset, offset +
 /// num_data)` does not fit inside `score`.
-pub fn multiply_score_constant_on<R: cubecl::Runtime>(
+pub fn multiply_score_constant_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     score: &[f64],
     num_data: i32,

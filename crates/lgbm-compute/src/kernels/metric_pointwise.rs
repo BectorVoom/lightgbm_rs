@@ -33,6 +33,7 @@
 //! prohibition does not apply. Additive and OFF by default behind the
 //! `LGBM_CUDA_ON_DEVICE` seam.
 
+use crate::compat::ComputeClient;
 use cubecl::prelude::*;
 
 use crate::device_metric::DeviceMetricKind;
@@ -208,11 +209,11 @@ pub fn metric_on_point<F: Float>(label: F, score: F, param: F, #[comptime] metri
 #[cube]
 #[allow(clippy::too_many_arguments)]
 fn eval_body<F: Float>(
-    scores: &Array<F>,
-    labels: &Array<F>,
-    weights: &Array<F>,
-    loss_out: &mut Array<F>,
-    weight_out: &mut Array<F>,
+    scores: &[F],
+    labels: &[F],
+    weights: &[F],
+    loss_out: &mut [F],
+    weight_out: &mut [F],
     param: F,
     #[comptime] metric: u32,
     #[comptime] use_weight: bool,
@@ -236,11 +237,11 @@ fn eval_body<F: Float>(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 fn eval_kernel_f64(
-    scores: &Array<f64>,
-    labels: &Array<f64>,
-    weights: &Array<f64>,
-    loss_out: &mut Array<f64>,
-    weight_out: &mut Array<f64>,
+    scores: &[f64],
+    labels: &[f64],
+    weights: &[f64],
+    loss_out: &mut [f64],
+    weight_out: &mut [f64],
     param: f64,
     #[comptime] metric: u32,
     #[comptime] use_weight: bool,
@@ -278,7 +279,7 @@ fn average_loss(metric: u32, sum_loss: f64, sum_weight: f64) -> f64 {
 /// [`ComputeError::LengthMismatch`] if `labels` (or `weights`) disagree with
 /// `scores` in length (V5 boundary, validated before any device alloc / launch);
 /// propagates the fold primitive errors.
-pub fn eval_pointwise_on<R: cubecl::Runtime>(
+pub fn eval_pointwise_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     metric: u32,
     scores: &[f64],
@@ -327,11 +328,11 @@ pub fn eval_pointwise_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(cube_dim),
-            ArrayArg::from_raw_parts(h_scores, n),
-            ArrayArg::from_raw_parts(h_labels, n),
-            ArrayArg::from_raw_parts(h_weights, w_len),
-            ArrayArg::from_raw_parts(h_loss.clone(), n),
-            ArrayArg::from_raw_parts(h_weight_out.clone(), n),
+            BufferArg::from_raw_parts(h_scores, n),
+            BufferArg::from_raw_parts(h_labels, n),
+            BufferArg::from_raw_parts(h_weights, w_len),
+            BufferArg::from_raw_parts(h_loss.clone(), n),
+            BufferArg::from_raw_parts(h_weight_out.clone(), n),
             param,
             metric,
             use_weight,
@@ -400,7 +401,7 @@ impl Default for MetricEvalParams {
 /// # Errors
 /// Propagates [`convert_output_on`] / [`sigmoid_convert_output_on`] and
 /// [`eval_pointwise_on`] (length mismatch validated in the fold).
-pub fn eval_metric_on<R: cubecl::Runtime>(
+pub fn eval_metric_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     kind: DeviceMetricKind,
     raw_scores: &[f64],

@@ -51,6 +51,7 @@
 //! `plane_shuffle_up` fallback); cubecl-cpu has NO plane support, so the cpu
 //! anchor is the serial fold and the plane kernels are `rocm`-gated.
 
+use crate::compat::ComputeClient;
 use cubecl::prelude::*;
 
 use crate::error::ComputeError;
@@ -81,9 +82,9 @@ pub const MAX_GLOBAL_SCAN_BLOCKS: usize = 1024;
 /// the running accumulator equals the block sum at the end of either branch).
 #[cube]
 fn block_scan_body<N: Numeric>(
-    data: &Array<N>,
-    out: &mut Array<N>,
-    block_totals: &mut Array<N>,
+    data: &[N],
+    out: &mut [N],
+    block_totals: &mut [N],
     block_size: u32,
     n: u32,
     inclusive: u32,
@@ -115,7 +116,7 @@ fn block_scan_body<N: Numeric>(
 /// `block_totals[b]` holds the sum of ALL blocks strictly before `b` — the base
 /// added back to every element of block `b` in [`add_base_body`].
 #[cube]
-fn scan_block_totals_body<N: Numeric>(block_totals: &mut Array<N>, num_blocks: u32) {
+fn scan_block_totals_body<N: Numeric>(block_totals: &mut [N], num_blocks: u32) {
     if UNIT_POS == 0 {
         let nb = num_blocks as usize;
         let mut acc = N::from_int(0);
@@ -133,8 +134,8 @@ fn scan_block_totals_body<N: Numeric>(block_totals: &mut Array<N>, num_blocks: u
 /// block `b`. One CUBE per block, single owner.
 #[cube]
 fn add_base_body<N: Numeric>(
-    out: &mut Array<N>,
-    block_bases: &Array<N>,
+    out: &mut [N],
+    block_bases: &[N],
     block_size: u32,
     n: u32,
 ) {
@@ -158,9 +159,9 @@ fn add_base_body<N: Numeric>(
 
 #[cube(launch_unchecked)]
 fn block_scan_kernel_f64(
-    data: &Array<f64>,
-    out: &mut Array<f64>,
-    block_totals: &mut Array<f64>,
+    data: &[f64],
+    out: &mut [f64],
+    block_totals: &mut [f64],
     block_size: u32,
     n: u32,
     inclusive: u32,
@@ -170,9 +171,9 @@ fn block_scan_kernel_f64(
 
 #[cube(launch_unchecked)]
 fn block_scan_kernel_f32(
-    data: &Array<f32>,
-    out: &mut Array<f32>,
-    block_totals: &mut Array<f32>,
+    data: &[f32],
+    out: &mut [f32],
+    block_totals: &mut [f32],
     block_size: u32,
     n: u32,
     inclusive: u32,
@@ -181,19 +182,19 @@ fn block_scan_kernel_f32(
 }
 
 #[cube(launch_unchecked)]
-fn scan_block_totals_kernel_f64(block_totals: &mut Array<f64>, num_blocks: u32) {
+fn scan_block_totals_kernel_f64(block_totals: &mut [f64], num_blocks: u32) {
     scan_block_totals_body::<f64>(block_totals, num_blocks);
 }
 
 #[cube(launch_unchecked)]
-fn scan_block_totals_kernel_f32(block_totals: &mut Array<f32>, num_blocks: u32) {
+fn scan_block_totals_kernel_f32(block_totals: &mut [f32], num_blocks: u32) {
     scan_block_totals_body::<f32>(block_totals, num_blocks);
 }
 
 #[cube(launch_unchecked)]
 fn add_base_kernel_f64(
-    out: &mut Array<f64>,
-    block_bases: &Array<f64>,
+    out: &mut [f64],
+    block_bases: &[f64],
     block_size: u32,
     n: u32,
 ) {
@@ -202,8 +203,8 @@ fn add_base_kernel_f64(
 
 #[cube(launch_unchecked)]
 fn add_base_kernel_f32(
-    out: &mut Array<f32>,
-    block_bases: &Array<f32>,
+    out: &mut [f32],
+    block_bases: &[f32],
     block_size: u32,
     n: u32,
 ) {
@@ -242,7 +243,7 @@ fn validate_scan_inputs(n: usize, block_size: u32) -> Result<usize, ComputeError
 ///
 /// # Errors
 /// [`ComputeError::Runtime`] if `block_size == 0` or `num_blocks > 1024`.
-pub fn prefix_sum_inclusive_f64_on<R: cubecl::Runtime>(
+pub fn prefix_sum_inclusive_f64_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[f64],
     block_size: u32,
@@ -257,7 +258,7 @@ pub fn prefix_sum_inclusive_f64_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// [`ComputeError::Runtime`] if `block_size == 0` or `num_blocks > 1024`.
-pub fn prefix_sum_exclusive_f64_on<R: cubecl::Runtime>(
+pub fn prefix_sum_exclusive_f64_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[f64],
     block_size: u32,
@@ -265,7 +266,7 @@ pub fn prefix_sum_exclusive_f64_on<R: cubecl::Runtime>(
     prefix_sum_f64_on(client, data, block_size, false)
 }
 
-fn prefix_sum_f64_on<R: cubecl::Runtime>(
+fn prefix_sum_f64_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[f64],
     block_size: u32,
@@ -296,9 +297,9 @@ fn prefix_sum_f64_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(num_blocks as u32, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_in, n),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
-            ArrayArg::from_raw_parts(h_totals.clone(), num_blocks),
+            BufferArg::from_raw_parts(h_in, n),
+            BufferArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_totals.clone(), num_blocks),
             block_size,
             n as u32,
             incl,
@@ -307,15 +308,15 @@ fn prefix_sum_f64_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_totals.clone(), num_blocks),
+            BufferArg::from_raw_parts(h_totals.clone(), num_blocks),
             num_blocks as u32,
         );
         add_base_kernel_f64::launch_unchecked(
             client,
             CubeCount::Static(num_blocks as u32, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
-            ArrayArg::from_raw_parts(h_totals, num_blocks),
+            BufferArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_totals, num_blocks),
             block_size,
             n as u32,
         );
@@ -330,7 +331,7 @@ fn prefix_sum_f64_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// [`ComputeError::Runtime`] if `block_size == 0` or `num_blocks > 1024`.
-pub fn prefix_sum_inclusive_f32_on<R: cubecl::Runtime>(
+pub fn prefix_sum_inclusive_f32_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[f32],
     block_size: u32,
@@ -343,7 +344,7 @@ pub fn prefix_sum_inclusive_f32_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// [`ComputeError::Runtime`] if `block_size == 0` or `num_blocks > 1024`.
-pub fn prefix_sum_exclusive_f32_on<R: cubecl::Runtime>(
+pub fn prefix_sum_exclusive_f32_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[f32],
     block_size: u32,
@@ -351,7 +352,7 @@ pub fn prefix_sum_exclusive_f32_on<R: cubecl::Runtime>(
     prefix_sum_f32_on(client, data, block_size, false)
 }
 
-fn prefix_sum_f32_on<R: cubecl::Runtime>(
+fn prefix_sum_f32_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[f32],
     block_size: u32,
@@ -374,9 +375,9 @@ fn prefix_sum_f32_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(num_blocks as u32, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_in, n),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
-            ArrayArg::from_raw_parts(h_totals.clone(), num_blocks),
+            BufferArg::from_raw_parts(h_in, n),
+            BufferArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_totals.clone(), num_blocks),
             block_size,
             n as u32,
             incl,
@@ -385,15 +386,15 @@ fn prefix_sum_f32_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_totals.clone(), num_blocks),
+            BufferArg::from_raw_parts(h_totals.clone(), num_blocks),
             num_blocks as u32,
         );
         add_base_kernel_f32::launch_unchecked(
             client,
             CubeCount::Static(num_blocks as u32, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
-            ArrayArg::from_raw_parts(h_totals, num_blocks),
+            BufferArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_totals, num_blocks),
             block_size,
             n as u32,
         );
@@ -430,9 +431,9 @@ fn prefix_sum_f32_on<R: cubecl::Runtime>(
 
 #[cube(launch_unchecked)]
 fn block_scan_kernel_u16(
-    data: &Array<u16>,
-    out: &mut Array<u16>,
-    block_totals: &mut Array<u16>,
+    data: &[u16],
+    out: &mut [u16],
+    block_totals: &mut [u16],
     block_size: u32,
     n: u32,
     inclusive: u32,
@@ -441,20 +442,20 @@ fn block_scan_kernel_u16(
 }
 
 #[cube(launch_unchecked)]
-fn scan_block_totals_kernel_u16(block_totals: &mut Array<u16>, num_blocks: u32) {
+fn scan_block_totals_kernel_u16(block_totals: &mut [u16], num_blocks: u32) {
     scan_block_totals_body::<u16>(block_totals, num_blocks);
 }
 
 #[cube(launch_unchecked)]
-fn add_base_kernel_u16(out: &mut Array<u16>, block_bases: &Array<u16>, block_size: u32, n: u32) {
+fn add_base_kernel_u16(out: &mut [u16], block_bases: &[u16], block_size: u32, n: u32) {
     add_base_body::<u16>(out, block_bases, block_size, n);
 }
 
 #[cube(launch_unchecked)]
 fn block_scan_kernel_u32(
-    data: &Array<u32>,
-    out: &mut Array<u32>,
-    block_totals: &mut Array<u32>,
+    data: &[u32],
+    out: &mut [u32],
+    block_totals: &mut [u32],
     block_size: u32,
     n: u32,
     inclusive: u32,
@@ -463,12 +464,12 @@ fn block_scan_kernel_u32(
 }
 
 #[cube(launch_unchecked)]
-fn scan_block_totals_kernel_u32(block_totals: &mut Array<u32>, num_blocks: u32) {
+fn scan_block_totals_kernel_u32(block_totals: &mut [u32], num_blocks: u32) {
     scan_block_totals_body::<u32>(block_totals, num_blocks);
 }
 
 #[cube(launch_unchecked)]
-fn add_base_kernel_u32(out: &mut Array<u32>, block_bases: &Array<u32>, block_size: u32, n: u32) {
+fn add_base_kernel_u32(out: &mut [u32], block_bases: &[u32], block_size: u32, n: u32) {
     add_base_body::<u32>(out, block_bases, block_size, n);
 }
 
@@ -486,7 +487,7 @@ fn add_base_kernel_u32(out: &mut Array<u32>, block_bases: &Array<u32>, block_siz
 ///
 /// # Errors
 /// [`ComputeError::Runtime`] if `block_size == 0` or `num_blocks > 1024`.
-pub fn prefix_sum_inclusive_u16_on<R: cubecl::Runtime>(
+pub fn prefix_sum_inclusive_u16_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[u16],
     block_size: u32,
@@ -517,9 +518,9 @@ pub fn prefix_sum_inclusive_u16_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(num_blocks as u32, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_in, n),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
-            ArrayArg::from_raw_parts(h_totals.clone(), num_blocks),
+            BufferArg::from_raw_parts(h_in, n),
+            BufferArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_totals.clone(), num_blocks),
             block_size,
             n as u32,
             1,
@@ -528,15 +529,15 @@ pub fn prefix_sum_inclusive_u16_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_totals.clone(), num_blocks),
+            BufferArg::from_raw_parts(h_totals.clone(), num_blocks),
             num_blocks as u32,
         );
         add_base_kernel_u16::launch_unchecked(
             client,
             CubeCount::Static(num_blocks as u32, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
-            ArrayArg::from_raw_parts(h_totals, num_blocks),
+            BufferArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_totals, num_blocks),
             block_size,
             n as u32,
         );
@@ -553,7 +554,7 @@ pub fn prefix_sum_inclusive_u16_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// [`ComputeError::Runtime`] if `block_size == 0` or `num_blocks > 1024`.
-pub fn prefix_sum_exclusive_u32_on<R: cubecl::Runtime>(
+pub fn prefix_sum_exclusive_u32_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[u32],
     block_size: u32,
@@ -575,9 +576,9 @@ pub fn prefix_sum_exclusive_u32_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(num_blocks as u32, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_in, n),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
-            ArrayArg::from_raw_parts(h_totals.clone(), num_blocks),
+            BufferArg::from_raw_parts(h_in, n),
+            BufferArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_totals.clone(), num_blocks),
             block_size,
             n as u32,
             0,
@@ -586,15 +587,15 @@ pub fn prefix_sum_exclusive_u32_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_totals.clone(), num_blocks),
+            BufferArg::from_raw_parts(h_totals.clone(), num_blocks),
             num_blocks as u32,
         );
         add_base_kernel_u32::launch_unchecked(
             client,
             CubeCount::Static(num_blocks as u32, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
-            ArrayArg::from_raw_parts(h_totals, num_blocks),
+            BufferArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_totals, num_blocks),
             block_size,
             n as u32,
         );
@@ -611,7 +612,7 @@ pub fn prefix_sum_exclusive_u32_on<R: cubecl::Runtime>(
 /// Single-owner ordered SUM fold — ascending index order (the matched reduction
 /// order, Open Q2). Writes the scalar result to `out[0]`.
 #[cube]
-fn reduce_sum_body<N: Numeric>(data: &Array<N>, out: &mut Array<N>, n: u32) {
+fn reduce_sum_body<N: Numeric>(data: &[N], out: &mut [N], n: u32) {
     if UNIT_POS == 0 {
         let nn = n as usize;
         let mut acc = N::from_int(0);
@@ -626,7 +627,7 @@ fn reduce_sum_body<N: Numeric>(data: &Array<N>, out: &mut Array<N>, n: u32) {
 
 /// Single-owner MAX reduction (order-independent; `n >= 1` host-guaranteed).
 #[cube]
-fn reduce_max_body<N: Numeric>(data: &Array<N>, out: &mut Array<N>, n: u32) {
+fn reduce_max_body<N: Numeric>(data: &[N], out: &mut [N], n: u32) {
     if UNIT_POS == 0 {
         let nn = n as usize;
         let mut acc = data[0];
@@ -644,7 +645,7 @@ fn reduce_max_body<N: Numeric>(data: &Array<N>, out: &mut Array<N>, n: u32) {
 
 /// Single-owner MIN reduction (order-independent; `n >= 1` host-guaranteed).
 #[cube]
-fn reduce_min_body<N: Numeric>(data: &Array<N>, out: &mut Array<N>, n: u32) {
+fn reduce_min_body<N: Numeric>(data: &[N], out: &mut [N], n: u32) {
     if UNIT_POS == 0 {
         let nn = n as usize;
         let mut acc = data[0];
@@ -663,7 +664,7 @@ fn reduce_min_body<N: Numeric>(data: &Array<N>, out: &mut Array<N>, n: u32) {
 /// Single-owner DOT-PRODUCT fold — `acc += a[i]*b[i]` in ascending order (matched
 /// order, Open Q2). The C++ `ShuffleReduceDotProd` is elementwise-mul then sum.
 #[cube]
-fn dot_body<N: Numeric>(a: &Array<N>, b: &Array<N>, out: &mut Array<N>, n: u32) {
+fn dot_body<N: Numeric>(a: &[N], b: &[N], out: &mut [N], n: u32) {
     if UNIT_POS == 0 {
         let nn = n as usize;
         let mut acc = N::from_int(0);
@@ -679,35 +680,35 @@ fn dot_body<N: Numeric>(a: &Array<N>, b: &Array<N>, out: &mut Array<N>, n: u32) 
 // --- thin per-cell-type launch wrappers (f64 cpu anchor / f32 hip mirror) ---
 
 #[cube(launch_unchecked)]
-fn reduce_sum_kernel_f64(data: &Array<f64>, out: &mut Array<f64>, n: u32) {
+fn reduce_sum_kernel_f64(data: &[f64], out: &mut [f64], n: u32) {
     reduce_sum_body::<f64>(data, out, n);
 }
 #[cube(launch_unchecked)]
-fn reduce_sum_kernel_f32(data: &Array<f32>, out: &mut Array<f32>, n: u32) {
+fn reduce_sum_kernel_f32(data: &[f32], out: &mut [f32], n: u32) {
     reduce_sum_body::<f32>(data, out, n);
 }
 #[cube(launch_unchecked)]
-fn reduce_max_kernel_f64(data: &Array<f64>, out: &mut Array<f64>, n: u32) {
+fn reduce_max_kernel_f64(data: &[f64], out: &mut [f64], n: u32) {
     reduce_max_body::<f64>(data, out, n);
 }
 #[cube(launch_unchecked)]
-fn reduce_max_kernel_f32(data: &Array<f32>, out: &mut Array<f32>, n: u32) {
+fn reduce_max_kernel_f32(data: &[f32], out: &mut [f32], n: u32) {
     reduce_max_body::<f32>(data, out, n);
 }
 #[cube(launch_unchecked)]
-fn reduce_min_kernel_f64(data: &Array<f64>, out: &mut Array<f64>, n: u32) {
+fn reduce_min_kernel_f64(data: &[f64], out: &mut [f64], n: u32) {
     reduce_min_body::<f64>(data, out, n);
 }
 #[cube(launch_unchecked)]
-fn reduce_min_kernel_f32(data: &Array<f32>, out: &mut Array<f32>, n: u32) {
+fn reduce_min_kernel_f32(data: &[f32], out: &mut [f32], n: u32) {
     reduce_min_body::<f32>(data, out, n);
 }
 #[cube(launch_unchecked)]
-fn dot_kernel_f64(a: &Array<f64>, b: &Array<f64>, out: &mut Array<f64>, n: u32) {
+fn dot_kernel_f64(a: &[f64], b: &[f64], out: &mut [f64], n: u32) {
     dot_body::<f64>(a, b, out, n);
 }
 #[cube(launch_unchecked)]
-fn dot_kernel_f32(a: &Array<f32>, b: &Array<f32>, out: &mut Array<f32>, n: u32) {
+fn dot_kernel_f32(a: &[f32], b: &[f32], out: &mut [f32], n: u32) {
     dot_body::<f32>(a, b, out, n);
 }
 
@@ -723,7 +724,7 @@ enum ReduceOp {
 /// SUM is bit-exact vs a serial ascending Rust fold (matched-order policy,
 /// Open Q2); MAX/MIN are order-independent and bit-exact. Empty input: SUM -> 0.0;
 /// MAX/MIN -> [`ComputeError::LengthMismatch`] (no identity element).
-fn reduce_f64_on<R: cubecl::Runtime>(
+fn reduce_f64_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[f64],
     op: ReduceOp,
@@ -751,24 +752,24 @@ fn reduce_f64_on<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(1, 1, 1),
                 CubeDim::new_1d(1),
-                ArrayArg::from_raw_parts(h_in, n),
-                ArrayArg::from_raw_parts(h_out.clone(), 1),
+                BufferArg::from_raw_parts(h_in, n),
+                BufferArg::from_raw_parts(h_out.clone(), 1),
                 n as u32,
             ),
             ReduceOp::Max => reduce_max_kernel_f64::launch_unchecked(
                 client,
                 CubeCount::Static(1, 1, 1),
                 CubeDim::new_1d(1),
-                ArrayArg::from_raw_parts(h_in, n),
-                ArrayArg::from_raw_parts(h_out.clone(), 1),
+                BufferArg::from_raw_parts(h_in, n),
+                BufferArg::from_raw_parts(h_out.clone(), 1),
                 n as u32,
             ),
             ReduceOp::Min => reduce_min_kernel_f64::launch_unchecked(
                 client,
                 CubeCount::Static(1, 1, 1),
                 CubeDim::new_1d(1),
-                ArrayArg::from_raw_parts(h_in, n),
-                ArrayArg::from_raw_parts(h_out.clone(), 1),
+                BufferArg::from_raw_parts(h_in, n),
+                BufferArg::from_raw_parts(h_out.clone(), 1),
                 n as u32,
             ),
         }
@@ -781,7 +782,7 @@ fn reduce_f64_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// Never (empty -> 0.0). Returns `Result` for API symmetry with max/min.
-pub fn reduce_sum_f64_on<R: cubecl::Runtime>(
+pub fn reduce_sum_f64_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[f64],
 ) -> Result<f64, ComputeError> {
@@ -792,7 +793,7 @@ pub fn reduce_sum_f64_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// [`ComputeError::LengthMismatch`] on empty input (no identity element).
-pub fn reduce_max_f64_on<R: cubecl::Runtime>(
+pub fn reduce_max_f64_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[f64],
 ) -> Result<f64, ComputeError> {
@@ -803,7 +804,7 @@ pub fn reduce_max_f64_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// [`ComputeError::LengthMismatch`] on empty input (no identity element).
-pub fn reduce_min_f64_on<R: cubecl::Runtime>(
+pub fn reduce_min_f64_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[f64],
 ) -> Result<f64, ComputeError> {
@@ -815,7 +816,7 @@ pub fn reduce_min_f64_on<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if `a.len() != b.len()`.
-pub fn dot_product_f64_on<R: cubecl::Runtime>(
+pub fn dot_product_f64_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     a: &[f64],
     b: &[f64],
@@ -842,9 +843,9 @@ pub fn dot_product_f64_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_a, n),
-            ArrayArg::from_raw_parts(h_b, n),
-            ArrayArg::from_raw_parts(h_out.clone(), 1),
+            BufferArg::from_raw_parts(h_a, n),
+            BufferArg::from_raw_parts(h_b, n),
+            BufferArg::from_raw_parts(h_out.clone(), 1),
             n as u32,
         );
     }
@@ -896,8 +897,8 @@ fn bitonic_depth_aligned(num_items: usize) -> (u32, u32) {
 /// doc for the comparator/tie convention.
 #[cube]
 fn bitonic_argsort_body(
-    keys: &Array<f32>,
-    indices: &mut Array<i32>,
+    keys: &[f32],
+    indices: &mut [i32],
     aligned: u32,
     depth: u32,
     ascending: u32,
@@ -943,8 +944,8 @@ fn bitonic_argsort_body(
 
 #[cube(launch_unchecked)]
 fn bitonic_argsort_kernel(
-    keys: &Array<f32>,
-    indices: &mut Array<i32>,
+    keys: &[f32],
+    indices: &mut [i32],
     aligned: u32,
     depth: u32,
     ascending: u32,
@@ -966,7 +967,7 @@ fn bitonic_argsort_kernel(
 ///
 /// # Errors
 /// [`ComputeError::Runtime`] if `keys.len() > 1024`.
-pub fn bitonic_argsort_on<R: cubecl::Runtime>(
+pub fn bitonic_argsort_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     keys: &[f32],
     ascending: bool,
@@ -1003,15 +1004,15 @@ pub fn bitonic_argsort_on<R: cubecl::Runtime>(
     // and `cmp = tid + half` both fall in `[0, aligned)` (the even-half-segment
     // guard keeps `tid` in the lower half so `cmp < aligned`), and every
     // `indices[..]` value is in `[0, aligned)` (identity start, only swapped). The
-    // keys array is READ-ONLY in the kernel (`&Array<f32>`). cubecl unsafe is
+    // keys array is READ-ONLY in the kernel (`&[f32]`). cubecl unsafe is
     // confined here (CMP-01 / T-14-03-01).
     unsafe {
         bitonic_argsort_kernel::launch_unchecked(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_keys.clone(), al),
-            ArrayArg::from_raw_parts(h_idx.clone(), al),
+            BufferArg::from_raw_parts(h_keys.clone(), al),
+            BufferArg::from_raw_parts(h_idx.clone(), al),
             aligned,
             depth,
             u32::from(ascending),
@@ -1065,7 +1066,7 @@ pub const MAX_GLOBAL_ARGSORT_ELEMENTS: usize = 16 * BITONIC_SORT_NUM_ELEMENTS;
 /// Delegates to the SAME [`bitonic_argsort_body`] comparator/tie network as the
 /// single-block sort, so the permutation is bit-identical to the 14-03 convention
 /// (and to the C++ `BitonicArgSortGlobal`) — strict `>`, ascending parity, sentinel
-/// padding to the next power of two. Index-only (`keys` is `&Array<f32>`, never
+/// padding to the next power of two. Index-only (`keys` is `&[f32]`, never
 /// written; the returned `keys_after` proves it).
 ///
 /// **3-phase global structure (the GPU hardening shape, deferred — D-02):** on a
@@ -1080,7 +1081,7 @@ pub const MAX_GLOBAL_ARGSORT_ELEMENTS: usize = 16 * BITONIC_SORT_NUM_ELEMENTS;
 ///
 /// # Errors
 /// [`ComputeError::Runtime`] if `keys.len() > MAX_GLOBAL_ARGSORT_ELEMENTS`.
-pub fn bitonic_argsort_global_on<R: cubecl::Runtime>(
+pub fn bitonic_argsort_global_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     keys: &[f32],
     ascending: bool,
@@ -1125,8 +1126,8 @@ pub fn bitonic_argsort_global_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_keys.clone(), al),
-            ArrayArg::from_raw_parts(h_idx.clone(), al),
+            BufferArg::from_raw_parts(h_keys.clone(), al),
+            BufferArg::from_raw_parts(h_idx.clone(), al),
             aligned,
             depth,
             u32::from(ascending),
@@ -1149,8 +1150,8 @@ pub fn bitonic_argsort_global_on<R: cubecl::Runtime>(
 /// threat T-14-05-01).
 #[cube(launch)]
 fn bitonic_argsort_global_kernel(
-    keys: &Array<f32>,
-    indices: &mut Array<i32>,
+    keys: &[f32],
+    indices: &mut [i32],
     aligned: u32,
     depth: u32,
     ascending: u32,
@@ -1176,7 +1177,7 @@ fn bitonic_argsort_global_kernel(
 /// # Errors
 /// [`ComputeError::LengthMismatch`] on empty input; propagates the argsort error if
 /// `values.len() > BITONIC_SORT_NUM_ELEMENTS`.
-pub fn percentile_unweighted_f32_on<R: cubecl::Runtime>(
+pub fn percentile_unweighted_f32_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     values: &[f32],
     alpha: f64,
@@ -1243,7 +1244,7 @@ pub fn percentile_unweighted_f32_on<R: cubecl::Runtime>(
 /// # Errors
 /// [`ComputeError::LengthMismatch`] on empty input or `weights.len() != len`;
 /// propagates the argsort/prefix-sum error for `len > BITONIC_SORT_NUM_ELEMENTS`.
-pub fn percentile_weighted_f32_on<R: cubecl::Runtime>(
+pub fn percentile_weighted_f32_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     values: &[f32],
     weights: &[f64],
@@ -1358,7 +1359,7 @@ fn validate_segments(boundaries: &[i32], num_keys: usize) -> Result<usize, Compu
 /// # Errors
 /// [`ComputeError`] if the boundaries are malformed (see [`validate_segments`]) or
 /// any segment exceeds the single-block argsort cap.
-pub fn bitonic_argsort_items_on<R: cubecl::Runtime>(
+pub fn bitonic_argsort_items_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     keys: &[f32],
     segment_boundaries: &[i32],
@@ -1404,13 +1405,13 @@ const N_PLANES_MAX: usize = 32;
 #[cfg(feature = "rocm")]
 #[cube(launch_unchecked)]
 fn plane_block_scan_kernel_f32(
-    data: &Array<f32>,
-    out: &mut Array<f32>,
+    data: &[f32],
+    out: &mut [f32],
     n: u32,
     plane_dim: u32,
     inclusive: u32,
 ) {
-    let mut stage = SharedMemory::<f32>::new(N_PLANES_MAX);
+    let mut stage = Shared::<[f32]>::new_slice(N_PLANES_MAX);
     let nn = n as usize;
     let pd = plane_dim as usize;
     let i = UNIT_POS as usize;
@@ -1447,8 +1448,8 @@ fn plane_block_scan_kernel_f32(
 /// Block-wide SUM via `plane_sum` + LDS combine (RESEARCH Pattern 1).
 #[cfg(feature = "rocm")]
 #[cube(launch_unchecked)]
-fn plane_reduce_sum_kernel_f32(data: &Array<f32>, out: &mut Array<f32>, n: u32, plane_dim: u32) {
-    let mut stage = SharedMemory::<f32>::new(N_PLANES_MAX);
+fn plane_reduce_sum_kernel_f32(data: &[f32], out: &mut [f32], n: u32, plane_dim: u32) {
+    let mut stage = Shared::<[f32]>::new_slice(N_PLANES_MAX);
     let nn = n as usize;
     let pd = plane_dim as usize;
     let i = UNIT_POS as usize;
@@ -1476,13 +1477,13 @@ fn plane_reduce_sum_kernel_f32(data: &Array<f32>, out: &mut Array<f32>, n: u32, 
 #[cfg(feature = "rocm")]
 #[cube(launch_unchecked)]
 fn plane_reduce_max_kernel_f32(
-    data: &Array<f32>,
-    out: &mut Array<f32>,
+    data: &[f32],
+    out: &mut [f32],
     n: u32,
     plane_dim: u32,
     ident: f32,
 ) {
-    let mut stage = SharedMemory::<f32>::new(N_PLANES_MAX);
+    let mut stage = Shared::<[f32]>::new_slice(N_PLANES_MAX);
     let nn = n as usize;
     let pd = plane_dim as usize;
     let i = UNIT_POS as usize;
@@ -1509,13 +1510,13 @@ fn plane_reduce_max_kernel_f32(
 #[cfg(feature = "rocm")]
 #[cube(launch_unchecked)]
 fn plane_reduce_min_kernel_f32(
-    data: &Array<f32>,
-    out: &mut Array<f32>,
+    data: &[f32],
+    out: &mut [f32],
     n: u32,
     plane_dim: u32,
     ident: f32,
 ) {
-    let mut stage = SharedMemory::<f32>::new(N_PLANES_MAX);
+    let mut stage = Shared::<[f32]>::new_slice(N_PLANES_MAX);
     let nn = n as usize;
     let pd = plane_dim as usize;
     let i = UNIT_POS as usize;
@@ -1543,13 +1544,13 @@ fn plane_reduce_min_kernel_f32(
 #[cfg(feature = "rocm")]
 #[cube(launch_unchecked)]
 fn plane_dot_kernel_f32(
-    a: &Array<f32>,
-    b: &Array<f32>,
-    out: &mut Array<f32>,
+    a: &[f32],
+    b: &[f32],
+    out: &mut [f32],
     n: u32,
     plane_dim: u32,
 ) {
-    let mut stage = SharedMemory::<f32>::new(N_PLANES_MAX);
+    let mut stage = Shared::<[f32]>::new_slice(N_PLANES_MAX);
     let nn = n as usize;
     let pd = plane_dim as usize;
     let i = UNIT_POS as usize;
@@ -1594,7 +1595,7 @@ fn plane_block_dim(n: usize, plane_dim: u32) -> Result<u32, ComputeError> {
 /// # Errors
 /// [`ComputeError::Runtime`] if `n > 1024` (single-block cap).
 #[cfg(feature = "rocm")]
-pub fn plane_prefix_sum_inclusive_f32_on<R: cubecl::Runtime>(
+pub fn plane_prefix_sum_inclusive_f32_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[f32],
     plane_dim: u32,
@@ -1607,7 +1608,7 @@ pub fn plane_prefix_sum_inclusive_f32_on<R: cubecl::Runtime>(
 /// # Errors
 /// [`ComputeError::Runtime`] if `n > 1024`.
 #[cfg(feature = "rocm")]
-pub fn plane_prefix_sum_exclusive_f32_on<R: cubecl::Runtime>(
+pub fn plane_prefix_sum_exclusive_f32_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[f32],
     plane_dim: u32,
@@ -1616,7 +1617,7 @@ pub fn plane_prefix_sum_exclusive_f32_on<R: cubecl::Runtime>(
 }
 
 #[cfg(feature = "rocm")]
-fn plane_prefix_sum_f32_on<R: cubecl::Runtime>(
+fn plane_prefix_sum_f32_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[f32],
     plane_dim: u32,
@@ -1637,8 +1638,8 @@ fn plane_prefix_sum_f32_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(block_dim),
-            ArrayArg::from_raw_parts(h_in, n),
-            ArrayArg::from_raw_parts(h_out.clone(), n),
+            BufferArg::from_raw_parts(h_in, n),
+            BufferArg::from_raw_parts(h_out.clone(), n),
             n as u32,
             plane_dim.max(1),
             u32::from(inclusive),
@@ -1654,7 +1655,7 @@ fn plane_prefix_sum_f32_on<R: cubecl::Runtime>(
 /// [`ComputeError::Runtime`] if `n > 1024`; [`ComputeError::LengthMismatch`] on
 /// empty max/min or mismatched dot lengths.
 #[cfg(feature = "rocm")]
-pub fn plane_reduce_sum_f32_on<R: cubecl::Runtime>(
+pub fn plane_reduce_sum_f32_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[f32],
     plane_dim: u32,
@@ -1671,8 +1672,8 @@ pub fn plane_reduce_sum_f32_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(block_dim),
-            ArrayArg::from_raw_parts(h_in, data.len()),
-            ArrayArg::from_raw_parts(h_out.clone(), 1),
+            BufferArg::from_raw_parts(h_in, data.len()),
+            BufferArg::from_raw_parts(h_out.clone(), 1),
             data.len() as u32,
             plane_dim.max(1),
         );
@@ -1685,7 +1686,7 @@ pub fn plane_reduce_sum_f32_on<R: cubecl::Runtime>(
 /// # Errors
 /// As [`plane_reduce_sum_f32_on`]; empty -> [`ComputeError::LengthMismatch`].
 #[cfg(feature = "rocm")]
-pub fn plane_reduce_max_f32_on<R: cubecl::Runtime>(
+pub fn plane_reduce_max_f32_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[f32],
     plane_dim: u32,
@@ -1705,8 +1706,8 @@ pub fn plane_reduce_max_f32_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(block_dim),
-            ArrayArg::from_raw_parts(h_in, data.len()),
-            ArrayArg::from_raw_parts(h_out.clone(), 1),
+            BufferArg::from_raw_parts(h_in, data.len()),
+            BufferArg::from_raw_parts(h_out.clone(), 1),
             data.len() as u32,
             plane_dim.max(1),
             f32::NEG_INFINITY,
@@ -1720,7 +1721,7 @@ pub fn plane_reduce_max_f32_on<R: cubecl::Runtime>(
 /// # Errors
 /// As [`plane_reduce_sum_f32_on`]; empty -> [`ComputeError::LengthMismatch`].
 #[cfg(feature = "rocm")]
-pub fn plane_reduce_min_f32_on<R: cubecl::Runtime>(
+pub fn plane_reduce_min_f32_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     data: &[f32],
     plane_dim: u32,
@@ -1740,8 +1741,8 @@ pub fn plane_reduce_min_f32_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(block_dim),
-            ArrayArg::from_raw_parts(h_in, data.len()),
-            ArrayArg::from_raw_parts(h_out.clone(), 1),
+            BufferArg::from_raw_parts(h_in, data.len()),
+            BufferArg::from_raw_parts(h_out.clone(), 1),
             data.len() as u32,
             plane_dim.max(1),
             f32::INFINITY,
@@ -1755,7 +1756,7 @@ pub fn plane_reduce_min_f32_on<R: cubecl::Runtime>(
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if `a.len() != b.len()`; `Runtime` if n>1024.
 #[cfg(feature = "rocm")]
-pub fn plane_dot_product_f32_on<R: cubecl::Runtime>(
+pub fn plane_dot_product_f32_on<R: crate::compat::Runtime>(
     client: &ComputeClient<R>,
     a: &[f32],
     b: &[f32],
@@ -1781,9 +1782,9 @@ pub fn plane_dot_product_f32_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(block_dim),
-            ArrayArg::from_raw_parts(h_a, a.len()),
-            ArrayArg::from_raw_parts(h_b, a.len()),
-            ArrayArg::from_raw_parts(h_out.clone(), 1),
+            BufferArg::from_raw_parts(h_a, a.len()),
+            BufferArg::from_raw_parts(h_b, a.len()),
+            BufferArg::from_raw_parts(h_out.clone(), 1),
             a.len() as u32,
             plane_dim.max(1),
         );

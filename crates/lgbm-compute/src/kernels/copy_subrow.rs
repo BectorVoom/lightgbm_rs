@@ -44,9 +44,9 @@ pub const BAGGING_RAND_BLOCK: i32 = 1024;
 /// to a multiple of the cube dim.
 #[cube(launch)]
 pub fn copy_subrow_kernel<B: Int>(
-    in_col: &Array<B>,
-    out_col: &mut Array<B>,
-    used_indices: &Array<i32>,
+    in_col: &[B],
+    out_col: &mut [B],
+    used_indices: &[i32],
     num_used: u32,
 ) {
     // `ABSOLUTE_POS` is a `usize` lane index; the scalar `num_used` is `u32`, so
@@ -69,8 +69,8 @@ pub fn copy_subrow_kernel<B: Int>(
 ///
 /// # Errors
 /// [`ComputeError`] if any `used_indices[i] < 0` or `>= num_data`.
-pub fn copy_subrow_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn copy_subrow_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     column: &BinColumn,
     used_indices: &[i32],
     num_data: usize,
@@ -148,13 +148,13 @@ pub fn copy_subrow_on<R: cubecl::Runtime>(
             // above (and `num_data == n_in`), so every `in_col[used_indices[local]]`
             // read is in range. All cubecl unsafe is confined here.
             unsafe {
-                copy_subrow_kernel::launch::<$w, R>(
+                copy_subrow_kernel::launch::<$w>(
                     client,
                     CubeCount::Static(cube_count, 1, 1),
                     CubeDim::new_1d(cube_dim),
-                    ArrayArg::from_raw_parts(h_in, n_in),
-                    ArrayArg::from_raw_parts(h_out.clone(), num_used),
-                    ArrayArg::from_raw_parts(h_used.clone(), num_used),
+                    BufferArg::from_raw_parts(h_in, n_in),
+                    BufferArg::from_raw_parts(h_out.clone(), num_used),
+                    BufferArg::from_raw_parts(h_used.clone(), num_used),
                     num_used as u32,
                 );
             }
@@ -193,8 +193,8 @@ pub fn copy_subrow_on<R: cubecl::Runtime>(
 /// # Errors
 /// [`ComputeError`] on a runtime/launch failure (e.g. draw-output sizing overflow,
 /// guarded inside [`draw_next_float_on`]).
-pub fn bagging_draw_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn bagging_draw_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     num_data: i32,
     bagging_seed: i32,
     bagging_fraction: f64,

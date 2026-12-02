@@ -40,7 +40,7 @@ use crate::runtime::ActiveRuntime;
 /// parity holds). The `while i < parent.len()` bound guards every write, so the
 /// grid may over-cover any `len` (the launch over-provisions lanes).
 #[cube(launch)]
-pub fn subtract_hist_kernel(parent: &Array<f64>, child: &Array<f64>, out: &mut Array<f64>) {
+pub fn subtract_hist_kernel(parent: &[f64], child: &[f64], out: &mut [f64]) {
     let stride = CUBE_COUNT_X as usize * CUBE_DIM_X as usize;
     let mut i = ABSOLUTE_POS as usize;
     let n = parent.len() as usize;
@@ -74,9 +74,9 @@ pub fn subtract_hist_kernel(parent: &Array<f64>, child: &Array<f64>, out: &mut A
 /// the bit-exact merge gate trivially safe.
 #[cube(launch)]
 pub fn subtract_hist_kernel_vec<F: Float, N: Size>(
-    parent: &Array<Vector<F, N>>,
-    child: &Array<Vector<F, N>>,
-    out: &mut Array<Vector<F, N>>,
+    parent: &[Vector<F, N>],
+    child: &[Vector<F, N>],
+    out: &mut [Vector<F, N>],
     n_vec: usize,
 ) {
     let stride = CUBE_COUNT_X as usize * CUBE_DIM_X as usize;
@@ -95,8 +95,8 @@ pub fn subtract_hist_kernel_vec<F: Float, N: Size>(
 /// widest-first (hip f32 → `[4,2,1]`; cpu f64 → `[8,4,2,1]`); the production all-256-bin
 /// histogram shape (`2 * num_bin` divisible by the max width) takes the wide path, while
 /// mixed-cardinality / odd lengths fall back to scalar.
-fn pick_vec_width<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn pick_vec_width<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     elem_size: usize,
     n: usize,
 ) -> usize {
@@ -115,7 +115,7 @@ fn pick_vec_width<R: cubecl::Runtime>(
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if `parent.len() != child.len()`.
 pub fn subtract_histograms_cpu(
-    client: &cubecl::prelude::ComputeClient<ActiveRuntime>,
+    client: &crate::compat::ComputeClient<ActiveRuntime>,
     parent: &[f64],
     child: &[f64],
 ) -> Result<Vec<f64>, ComputeError> {
@@ -129,8 +129,8 @@ pub fn subtract_histograms_cpu(
 ///
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if `parent.len() != child.len()`.
-pub fn subtract_histograms_f64_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn subtract_histograms_f64_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     parent: &[f64],
     child: &[f64],
 ) -> Result<Vec<f64>, ComputeError> {
@@ -167,14 +167,14 @@ pub fn subtract_histograms_f64_on<R: cubecl::Runtime>(
     // All cubecl unsafe is confined here (CMP-01).
     unsafe {
         if vs > 1 {
-            subtract_hist_kernel_vec::launch::<f64, R>(
+            subtract_hist_kernel_vec::launch::<f64>(
                 client,
                 CubeCount::Static(64, 1, 1),
                 CubeDim::new_1d(256),
                 vs,
-                ArrayArg::from_raw_parts(h_parent, n / vs),
-                ArrayArg::from_raw_parts(h_child, n / vs),
-                ArrayArg::from_raw_parts(h_out.clone(), n / vs),
+                BufferArg::from_raw_parts(h_parent, n / vs),
+                BufferArg::from_raw_parts(h_child, n / vs),
+                BufferArg::from_raw_parts(h_out.clone(), n / vs),
                 n / vs,
             );
         } else {
@@ -182,9 +182,9 @@ pub fn subtract_histograms_f64_on<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(64, 1, 1),
                 CubeDim::new_1d(256),
-                ArrayArg::from_raw_parts(h_parent, n),
-                ArrayArg::from_raw_parts(h_child, n),
-                ArrayArg::from_raw_parts(h_out.clone(), n),
+                BufferArg::from_raw_parts(h_parent, n),
+                BufferArg::from_raw_parts(h_child, n),
+                BufferArg::from_raw_parts(h_out.clone(), n),
             );
         }
     }
@@ -226,8 +226,8 @@ pub fn subtract_histograms_cpu_native(
 /// # Errors
 /// [`ComputeError::Runtime`] if `len == 0` (degenerate — no cells to subtract).
 #[cfg(feature = "gpu")]
-pub fn subtract_histograms_f64_from_handles_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn subtract_histograms_f64_from_handles_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     parent: cubecl::server::Handle,
     child: cubecl::server::Handle,
     len: usize,
@@ -253,14 +253,14 @@ pub fn subtract_histograms_f64_from_handles_on<R: cubecl::Runtime>(
     // (`len % vs == 0`). All cubecl unsafe is confined here (CMP-01).
     unsafe {
         if vs > 1 {
-            subtract_hist_kernel_vec::launch::<f64, R>(
+            subtract_hist_kernel_vec::launch::<f64>(
                 client,
                 CubeCount::Static(64, 1, 1),
                 CubeDim::new_1d(256),
                 vs,
-                ArrayArg::from_raw_parts(parent, len / vs),
-                ArrayArg::from_raw_parts(child, len / vs),
-                ArrayArg::from_raw_parts(h_out.clone(), len / vs),
+                BufferArg::from_raw_parts(parent, len / vs),
+                BufferArg::from_raw_parts(child, len / vs),
+                BufferArg::from_raw_parts(h_out.clone(), len / vs),
                 len / vs,
             );
         } else {
@@ -268,9 +268,9 @@ pub fn subtract_histograms_f64_from_handles_on<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(64, 1, 1),
                 CubeDim::new_1d(256),
-                ArrayArg::from_raw_parts(parent, len),
-                ArrayArg::from_raw_parts(child, len),
-                ArrayArg::from_raw_parts(h_out.clone(), len),
+                BufferArg::from_raw_parts(parent, len),
+                BufferArg::from_raw_parts(child, len),
+                BufferArg::from_raw_parts(h_out.clone(), len),
             );
         }
     }

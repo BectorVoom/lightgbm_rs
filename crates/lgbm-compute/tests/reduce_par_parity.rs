@@ -119,18 +119,18 @@ mod real_gpu_gated {
     type GpuRt = lgbm_compute::runtime::RocmRuntime;
 
     #[cfg(feature = "cuda")]
-    fn gpu_client() -> cubecl::prelude::ComputeClient<GpuRt> {
+    fn gpu_client() -> lgbm_compute::compat::ComputeClient<GpuRt> {
         lgbm_compute::runtime::cuda_client()
     }
     #[cfg(all(feature = "rocm", not(feature = "cuda")))]
-    fn gpu_client() -> cubecl::prelude::ComputeClient<GpuRt> {
+    fn gpu_client() -> lgbm_compute::compat::ComputeClient<GpuRt> {
         lgbm_compute::runtime::rocm_client()
     }
 
     /// Run the SINGLE-leaf reduce over `recs` with the given arm and read back the
     /// winner slot's full record.
     fn run_single(
-        client: &cubecl::prelude::ComputeClient<GpuRt>,
+        client: &lgbm_compute::compat::ComputeClient<GpuRt>,
         recs: &[Rec],
         real_feats: &[i32],
         min_gain_shift: f64,

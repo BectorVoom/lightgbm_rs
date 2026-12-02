@@ -25,11 +25,12 @@
 //! Run: `cargo run -p lgbm-compute --example spike059_dependent_chain`
 
 use cubecl::prelude::*;
+use lgbm_compute::compat::ComputeClient;
 
 type R = cubecl::cpu::CpuRuntime;
 
 fn client() -> ComputeClient<R> {
-    cubecl::cpu::CpuRuntime::client(&cubecl::cpu::CpuDevice)
+    lgbm_compute::compat::ComputeClient::<cubecl::cpu::CpuRuntime>::load(&cubecl::cpu::CpuDevice)
 }
 
 // ---------------------------------------------------------------------------
@@ -37,7 +38,7 @@ fn client() -> ComputeClient<R> {
 // 1-elem array so it too stays resident). Chaining it reads each prior output.
 // ---------------------------------------------------------------------------
 #[cube(launch)]
-fn add_kernel(input: &Array<f32>, add: &Array<f32>, output: &mut Array<f32>, n: u32) {
+fn add_kernel(input: &[f32], add: &[f32], output: &mut [f32], n: u32) {
     let i = ABSOLUTE_POS;
     if i < n as usize {
         output[i] = input[i] + add[0];
@@ -50,7 +51,7 @@ fn add_kernel(input: &Array<f32>, add: &Array<f32>, output: &mut Array<f32>, n: 
 // the next launch geometry ON DEVICE" step a data-dependent grow loop needs.
 // ---------------------------------------------------------------------------
 #[cube(launch)]
-fn make_cube_count(count: &Array<u32>, bd: u32, xyz: &mut Array<u32>) {
+fn make_cube_count(count: &[u32], bd: u32, xyz: &mut [u32]) {
     if ABSOLUTE_POS == 0 {
         // ceil(count / bd) cubes in x, 1×1 in y,z.
         xyz[0] = (count[0] + bd - 1) / bd;
@@ -65,7 +66,7 @@ fn make_cube_count(count: &Array<u32>, bd: u32, xyz: &mut Array<u32>) {
 // Idle lanes above the real count guard out. No host readback of the count.
 // ---------------------------------------------------------------------------
 #[cube(launch)]
-fn guarded_fill(count: &Array<u32>, output: &mut Array<f32>) {
+fn guarded_fill(count: &[u32], output: &mut [f32]) {
     let i = ABSOLUTE_POS;
     if i < count[0] as usize {
         output[i] = 1.0;
@@ -92,13 +93,13 @@ fn main() {
         // ping into a fresh output handle, then the output becomes the next input.
         let h_out = c.empty(N * core::mem::size_of::<f32>());
         unsafe {
-            add_kernel::launch::<R>(
+            add_kernel::launch(
                 &c,
                 CubeCount::Static((N as u32).div_ceil(bd), 1, 1),
                 CubeDim::new_1d(bd),
-                ArrayArg::from_raw_parts(h_buf.clone(), N),
-                ArrayArg::from_raw_parts(h_add.clone(), 1),
-                ArrayArg::from_raw_parts(h_out.clone(), N),
+                BufferArg::from_raw_parts(h_buf.clone(), N),
+                BufferArg::from_raw_parts(h_add.clone(), 1),
+                BufferArg::from_raw_parts(h_out.clone(), N),
                 N as u32,
             );
         }
@@ -127,12 +128,12 @@ fn main() {
     let max_cubes = (cap as u32).div_ceil(bd); // host-fixed MAX, count-independent
     let h_out_c = c.empty(cap * core::mem::size_of::<f32>());
     unsafe {
-        guarded_fill::launch::<R>(
+        guarded_fill::launch(
             &c,
             CubeCount::Static(max_cubes, 1, 1), // <-- static, no device read to launch
             CubeDim::new_1d(bd),
-            ArrayArg::from_raw_parts(h_count.clone(), 1),
-            ArrayArg::from_raw_parts(h_out_c.clone(), cap),
+            BufferArg::from_raw_parts(h_count.clone(), 1),
+            BufferArg::from_raw_parts(h_out_c.clone(), cap),
         );
     }
     let bytes_c = c.read_one_unchecked(h_out_c);
@@ -156,23 +157,23 @@ fn main() {
     if std::env::var("SPIKE059_DYNAMIC").is_ok() {
         let h_xyz = c.empty(3 * core::mem::size_of::<u32>());
         unsafe {
-            make_cube_count::launch::<R>(
+            make_cube_count::launch(
                 &c,
                 CubeCount::Static(1, 1, 1),
                 CubeDim::new_1d(1),
-                ArrayArg::from_raw_parts(h_count.clone(), 1),
+                BufferArg::from_raw_parts(h_count.clone(), 1),
                 bd,
-                ArrayArg::from_raw_parts(h_xyz.clone(), 3),
+                BufferArg::from_raw_parts(h_xyz.clone(), 3),
             );
         }
         let h_out_b = c.empty(cap * core::mem::size_of::<f32>());
         unsafe {
-            guarded_fill::launch::<R>(
+            guarded_fill::launch(
                 &c,
                 CubeCount::Dynamic(h_xyz.clone().binding()),
                 CubeDim::new_1d(bd),
-                ArrayArg::from_raw_parts(h_count.clone(), 1),
-                ArrayArg::from_raw_parts(h_out_b.clone(), cap),
+                BufferArg::from_raw_parts(h_count.clone(), 1),
+                BufferArg::from_raw_parts(h_out_b.clone(), cap),
             );
         }
         let bytes_b = c.read_one_unchecked(h_out_b);

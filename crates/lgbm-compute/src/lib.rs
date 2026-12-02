@@ -10,6 +10,7 @@
 //! re-exported [`ComputeError`]), never on `cubecl` directly — that is the whole
 //! point of the seam, and the `cmp01_containment` guard test enforces it.
 
+pub mod compat;
 pub mod crew;
 pub mod device_metric;
 pub mod device_objective;
@@ -44,15 +45,15 @@ pub use kernels::split::BatchedSplitFeature;
 /// allocation; it names no runtime.
 pub use cubecl::server::Handle;
 
-use cubecl::prelude::ComputeClient;
+use crate::compat::ComputeClient;
 
-/// Re-export of the cubecl [`ComputeClient`](cubecl::prelude::ComputeClient) so
+/// Re-export of the cubecl [`ComputeClient`](crate::compat::ComputeClient) so
 /// downstream crates (e.g. `lgbm-treelearner`) can name the
 /// `&ComputeClient<B::Runtime>` argument the [`Backend`] ops require WITHOUT
 /// depending on `cubecl` directly — preserving the containment boundary
 /// (the compute crate is the single CubeCL seam; everyone above it sees only
 /// `lgbm_compute::ComputeClient`).
-pub use cubecl::prelude::ComputeClient as ComputeClientReexport;
+pub use crate::compat::ComputeClient as ComputeClientReexport;
 
 /// A feature column's per-row bin indices, stored in the NARROWEST unsigned type
 /// for its `num_bin` (columnar narrow bins). Faithful to C++
@@ -925,7 +926,7 @@ pub fn unified_subscan_threshold() -> usize {
 
 /// The compute backend seam.
 ///
-/// Binds a concrete CubeCL [`Runtime`](cubecl::Runtime) (CPU or ROCm/HIP) that
+/// Binds a concrete CubeCL [`Runtime`](crate::compat::Runtime) (CPU or ROCm/HIP) that
 /// kernels are dispatched to. The coarse whole-kernel ops live on this
 /// trait: [`construct_histograms`](Backend::construct_histograms),
 /// `find_best_split`, and `data_partition`.
@@ -955,7 +956,7 @@ pub type ResidentSplitWinner = (SplitInfo, i32);
 /// f64 anchor the reductions are BIT-EXACT to the host folds. This does NOT drive the grow
 /// loop — it builds the resident state the control loop consumes.
 #[derive(Debug)]
-pub struct DeviceFrontier<R: cubecl::Runtime> {
+pub struct DeviceFrontier<R: crate::compat::Runtime> {
     /// The resident per-leaf best-split records (sized `num_leaves`); `valid` starts 0.
     records: kernels::best_split::SplitSoa,
     /// The device best-leaf i32 slot (1 element), written by the §8.3 argmax on device.
@@ -968,7 +969,7 @@ pub struct DeviceFrontier<R: cubecl::Runtime> {
     _runtime: std::marker::PhantomData<fn() -> R>,
 }
 
-impl<R: cubecl::Runtime> DeviceFrontier<R> {
+impl<R: crate::compat::Runtime> DeviceFrontier<R> {
     /// Allocate a zeroed frontier of `num_leaves` slots on the device (records `valid=0`,
     /// `best_leaf=-1.0`, `stop=0`). The `best_leaf` slot is `f64` (the winning leaf INDEX as an
     /// exact-integer `f64`, `-1.0` = none) — matching the `f64` resident SoA (see
@@ -1091,7 +1092,7 @@ impl<R: cubecl::Runtime> DeviceFrontier<R> {
 
 pub trait Backend {
     /// The concrete CubeCL runtime this backend dispatches kernels to.
-    type Runtime: cubecl::Runtime;
+    type Runtime: crate::compat::Runtime;
 
     /// Construct a single feature column's gradient/hessian histogram (a
     /// whole-kernel op, faithful to `dense_bin.hpp:99-141`).
@@ -1910,7 +1911,10 @@ pub trait Backend {
         client: &ComputeClient<Self::Runtime>,
         handles: Vec<cubecl::server::Handle>,
     ) -> Vec<Vec<u8>> {
-        client.read(handles).into_iter().map(|b| b.to_vec()).collect()
+        client
+            .read(handles)
+            .expect("batched device read failed")
+            .into_iter().map(|b| b.to_vec()).collect()
     }
 
     // ===================================================================
@@ -3811,7 +3815,7 @@ struct ResidentGradHess {
 /// mismatch (different corpus / num_leaves) simply falls back to a fresh
 /// construction, and release replaces the stale entry.
 #[cfg(feature = "gpu")]
-struct GrowStructPool<R: cubecl::Runtime> {
+struct GrowStructPool<R: crate::compat::Runtime> {
     perm: Option<kernels::partition::ResidentPermPartition<R>>,
     tree: Option<kernels::tree::DeviceCudaTree<R>>,
     frontier: Option<DeviceFrontier<R>>,
@@ -3820,7 +3824,7 @@ struct GrowStructPool<R: cubecl::Runtime> {
 
 // Hand-written (not derived) so `R` needs no `Default` bound.
 #[cfg(feature = "gpu")]
-impl<R: cubecl::Runtime> Default for GrowStructPool<R> {
+impl<R: crate::compat::Runtime> Default for GrowStructPool<R> {
     fn default() -> Self {
         Self { perm: None, tree: None, frontier: None, leaf_splits: None }
     }
@@ -3828,7 +3832,7 @@ impl<R: cubecl::Runtime> Default for GrowStructPool<R> {
 
 /// The generic GPU backend — dispatches every hot-path op to the
 /// runtime-generic f64/f32 CubeCL kernels, carrying the on-device resident histogram
-/// pool. Parameterized by the CubeCL [`Runtime`](cubecl::Runtime) `R` so ONE
+/// pool. Parameterized by the CubeCL [`Runtime`](crate::compat::Runtime) `R` so ONE
 /// implementation serves ROCm/HIP (`RocmBackend`), CUDA (`CudaBackend`), and WGPU
 /// (`WgpuBackend`) — see the type aliases below. The ROCm GPU parity gate validates
 /// this shared code on hardware; CUDA/WGPU inherit correctness by construction (same
@@ -3845,7 +3849,7 @@ impl<R: cubecl::Runtime> Default for GrowStructPool<R> {
 /// borrow safe. Because a `RefCell` is not `Copy`, this type does not derive
 /// `Copy`; `CpuBackend` stays the stateless unit struct.
 #[cfg(feature = "gpu")]
-pub struct GpuBackend<R: cubecl::Runtime> {
+pub struct GpuBackend<R: crate::compat::Runtime> {
     /// The device-resident binned dataset, populated ONCE per train by
     /// [`upload_resident_bins`](Backend::upload_resident_bins) and read by the
     /// per-leaf [`build_leaf_histograms_raw`](Backend::build_leaf_histograms_raw)
@@ -3935,7 +3939,7 @@ pub struct GpuBackend<R: cubecl::Runtime> {
 
 // Hand-written `Debug` so the `R` type parameter is NOT required to be `Debug`.
 #[cfg(feature = "gpu")]
-impl<R: cubecl::Runtime> std::fmt::Debug for GpuBackend<R> {
+impl<R: crate::compat::Runtime> std::fmt::Debug for GpuBackend<R> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("GpuBackend")
             .field("resident_enabled", &self.resident_enabled)
@@ -3944,7 +3948,7 @@ impl<R: cubecl::Runtime> std::fmt::Debug for GpuBackend<R> {
 }
 
 #[cfg(feature = "gpu")]
-impl<R: cubecl::Runtime> Default for GpuBackend<R> {
+impl<R: crate::compat::Runtime> Default for GpuBackend<R> {
     fn default() -> Self {
         Self {
             resident_bins: std::cell::RefCell::new(None),
@@ -3968,7 +3972,7 @@ impl<R: cubecl::Runtime> Default for GpuBackend<R> {
 }
 
 #[cfg(feature = "gpu")]
-impl<R: cubecl::Runtime> GpuBackend<R> {
+impl<R: crate::compat::Runtime> GpuBackend<R> {
     /// TEST-ONLY constructor: build a backend that REPORTS
     /// `resident_pool_supported() == enabled`. The resident==host tree-equivalence
     /// test grows the SAME corpus twice on a `RocmBackend` — once with `with_resident(true)`
@@ -4103,7 +4107,7 @@ pub type CudaBackend = GpuBackend<runtime::CudaRuntime>;
 pub type WgpuBackend = GpuBackend<runtime::WgpuRuntime>;
 
 #[cfg(feature = "gpu")]
-impl<R: cubecl::Runtime> Backend for GpuBackend<R> {
+impl<R: crate::compat::Runtime> Backend for GpuBackend<R> {
     type Runtime = R;
 
     // Route the rocm partition on the HOST via the shipped
@@ -4148,7 +4152,7 @@ impl<R: cubecl::Runtime> Backend for GpuBackend<R> {
         if !self.on_device {
             return Ok(None);
         }
-        let client = R::client(&self.device);
+        let client = ComputeClient::<R>::load(&self.device);
         let (tree, layout) = kernels::grow_driver::grow_tree_on_device_driver(
             self, &client, gradients, hessians, features, num_leaves, max_depth,
         )?;
@@ -4176,7 +4180,7 @@ impl<R: cubecl::Runtime> Backend for GpuBackend<R> {
         if !self.on_device {
             return Ok(None);
         }
-        let client = R::client(&self.device);
+        let client = ComputeClient::<R>::load(&self.device);
         let (tree, layout) = kernels::grow_driver::grow_tree_on_device_driver_with_cfg(
             self, &client, gradients, hessians, features, num_leaves, max_depth, cfg,
         )?;

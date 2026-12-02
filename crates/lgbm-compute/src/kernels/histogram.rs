@@ -53,10 +53,10 @@ use crate::runtime::ActiveRuntime;
 ///   `out[ti] += grad[i]` (the ~1e-6-tolerated hip mirror).
 #[cube]
 fn hist_fold_body<N: Numeric>(
-    binned: &Array<u32>,
-    grad: &Array<f32>,
-    hess: &Array<f32>,
-    out: &mut Array<N>,
+    binned: &[u32],
+    grad: &[f32],
+    hess: &[f32],
+    out: &mut [N],
 ) {
     // Single-owner ordered fold — the deterministic anchor.
     if UNIT_POS == 0 {
@@ -82,10 +82,10 @@ fn hist_fold_body<N: Numeric>(
 /// `N = f64`.
 #[cube(launch)]
 pub fn construct_hist_kernel(
-    binned: &Array<u32>,
-    grad: &Array<f32>,
-    hess: &Array<f32>,
-    out: &mut Array<f64>,
+    binned: &[u32],
+    grad: &[f32],
+    hess: &[f32],
+    out: &mut [f64],
 ) {
     hist_fold_body::<f64>(binned, grad, hess, out);
 }
@@ -103,10 +103,10 @@ pub fn construct_hist_kernel(
 /// identical to `out[ti] += grad[i]`.
 #[cube(launch)]
 pub fn construct_hist_kernel_f32(
-    binned: &Array<u32>,
-    grad: &Array<f32>,
-    hess: &Array<f32>,
-    out: &mut Array<f32>,
+    binned: &[u32],
+    grad: &[f32],
+    hess: &[f32],
+    out: &mut [f32],
 ) {
     hist_fold_body::<f32>(binned, grad, hess, out);
 }
@@ -121,7 +121,7 @@ pub fn construct_hist_kernel_f32(
 /// - [`ComputeError::LengthMismatch`] if `grad`/`hess`/`binned` lengths differ.
 /// - [`ComputeError::BinIndexOutOfRange`] if any `binned[i] >= num_bin`.
 pub fn construct_histograms_cpu(
-    client: &cubecl::prelude::ComputeClient<ActiveRuntime>,
+    client: &crate::compat::ComputeClient<ActiveRuntime>,
     binned: &[u32],
     grad: &[f32],
     hess: &[f32],
@@ -140,8 +140,8 @@ pub fn construct_histograms_cpu(
 ///
 /// # Errors
 /// Same as [`construct_histograms_cpu`] (length / bin-range validation).
-pub fn construct_histograms_f64_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn construct_histograms_f64_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     binned: &[u32],
     grad: &[f32],
     hess: &[f32],
@@ -165,7 +165,7 @@ pub fn construct_histograms_f64_on<R: cubecl::Runtime>(
     let zeros = vec![0.0f64; out_len];
     let h_out = client.create_from_slice(f64::as_bytes(&zeros));
 
-    // SAFETY: `ArrayArg::from_raw_parts(handle, len)` requires that each handle
+    // SAFETY: `BufferArg::from_raw_parts(handle, len)` requires that each handle
     // was allocated for exactly `len` elements of the declared element type and
     // outlives the launch. We just allocated `h_bin`/`h_grad`/`h_hess` from
     // slices of length `n` and `h_out` for `out_len` f64 cells, and the input
@@ -177,10 +177,10 @@ pub fn construct_histograms_f64_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(1, 1, 1),
             CubeDim::new_1d(1), // single unit owns the entire ordered fold
-            ArrayArg::from_raw_parts(h_bin, n),
-            ArrayArg::from_raw_parts(h_grad, n),
-            ArrayArg::from_raw_parts(h_hess, n),
-            ArrayArg::from_raw_parts(h_out.clone(), out_len),
+            BufferArg::from_raw_parts(h_bin, n),
+            BufferArg::from_raw_parts(h_grad, n),
+            BufferArg::from_raw_parts(h_hess, n),
+            BufferArg::from_raw_parts(h_out.clone(), out_len),
         );
     }
 
@@ -646,8 +646,8 @@ fn force_build_cube_dim() -> Option<u32> {
 /// byte-identical. Only the order-independent u64 fixed-point build takes the derived
 /// width. See the module note above for the full parity argument.
 #[cfg(feature = "gpu")]
-fn build_cube_dim<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn build_cube_dim<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     fixed_point: bool,
 ) -> u32 {
     if !fixed_point {
@@ -672,14 +672,14 @@ fn build_cube_dim<R: cubecl::Runtime>(
 #[cfg(feature = "gpu")]
 #[cube(launch_unchecked)]
 pub fn construct_leaf_hist_resident_kernel<B: Int>(
-    resident_bins: &Array<B>, // native bin width (u8/u16/u32)
-    leaf_rows: &Array<u32>,
-    ord_g: &Array<f32>,
-    ord_h: &Array<f32>,
-    slot_off: &Array<u32>,
+    resident_bins: &[B], // native bin width (u8/u16/u32)
+    leaf_rows: &[u32],
+    ord_g: &[f32],
+    ord_h: &[f32],
+    slot_off: &[u32],
     num_data: usize,
     total: usize,
-    out: &mut Array<Atomic<f32>>,
+    out: &mut [Atomic<f32>],
 ) {
     let idx = ABSOLUTE_POS;
     if idx < total {
@@ -722,13 +722,13 @@ pub fn construct_leaf_hist_resident_kernel<B: Int>(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 pub fn construct_leaf_hist_resident_lds_kernel<B: Int>(
-    resident_bins: &Array<B>, // native bin width (u8/u16/u32)
-    leaf_rows: &Array<u32>,
-    ord_g: &Array<f32>,
-    ord_h: &Array<f32>,
-    slot_off: &Array<u32>, // length num_features + 1 (sentinel = slot_len)
+    resident_bins: &[B], // native bin width (u8/u16/u32)
+    leaf_rows: &[u32],
+    ord_g: &[f32],
+    ord_h: &[f32],
+    slot_off: &[u32], // length num_features + 1 (sentinel = slot_len)
     num_data: usize,
-    out: &mut Array<Atomic<f32>>,
+    out: &mut [Atomic<f32>],
 ) {
     let f = CUBE_POS_X as usize; // ONE cube per feature
     let base = slot_off[f] as usize;
@@ -736,7 +736,7 @@ pub fn construct_leaf_hist_resident_lds_kernel<B: Int>(
     let r = ord_g.len();
     let cd = CUBE_DIM as usize;
 
-    let sub = SharedMemory::<Atomic<f32>>::new(HIST_LDS_MAX);
+    let sub = Shared::<[Atomic<f32>]>::new_slice(HIST_LDS_MAX);
     // 1. zero this feature's active LDS cells.
     let mut c = UNIT_POS as usize;
     while c < feat_len {
@@ -794,19 +794,19 @@ pub fn construct_leaf_hist_resident_lds_kernel<B: Int>(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 pub fn construct_leaf_hist_resident_lds_kernel_u64<B: Int>(
-    resident_bins: &Array<B>, // native bin width (u8/u16/u32)
-    leaf_rows: &Array<u32>,
+    resident_bins: &[B], // native bin width (u8/u16/u32)
+    leaf_rows: &[u32],
     // Grad/hess. When `resident_gh` is FALSE (host-gather path,
     // unchanged) these are the PRE-GATHERED leaf-row-ordered `[R]` slices and are indexed
     // by the leaf-row position `k`. When `resident_gh` is TRUE (the on-device gather path)
     // these are the FULL once-per-grow RESIDENT `[num_data]` grad/hess buffers and are
     // gathered ON DEVICE by `leaf_rows[k]` — the SAME row index the resident-bin gather
     // already uses — so NO host `ord_g`/`ord_h` gather + per-build upload is needed.
-    ord_g: &Array<f32>,
-    ord_h: &Array<f32>,
-    slot_off: &Array<u32>, // length num_features + 1 (sentinel = slot_len)
+    ord_g: &[f32],
+    ord_h: &[f32],
+    slot_off: &[u32], // length num_features + 1 (sentinel = slot_len)
     num_data: usize,
-    out: &mut Array<Atomic<u64>>,
+    out: &mut [Atomic<u64>],
     // comptime toggle — TRUE gathers grad/hess from the resident
     // full buffers via `leaf_rows[k]`; FALSE keeps the byte-identical pre-gathered `[k]`
     // indexing (the comptime branch compiles the unused arm out, so the host-gather path
@@ -820,7 +820,7 @@ pub fn construct_leaf_hist_resident_lds_kernel_u64<B: Int>(
     let r = leaf_rows.len();
     let cd = CUBE_DIM as usize;
 
-    let sub = SharedMemory::<Atomic<u64>>::new(HIST_LDS_MAX);
+    let sub = Shared::<[Atomic<u64>]>::new_slice(HIST_LDS_MAX);
     // 1. zero this feature's active LDS cells (u64 zero — the additive identity bits).
     let mut c = UNIT_POS as usize;
     while c < feat_len {
@@ -876,21 +876,21 @@ pub fn construct_leaf_hist_resident_lds_kernel_u64<B: Int>(
 #[cube(launch_unchecked)]
 #[allow(clippy::too_many_arguments)]
 pub fn construct_leaf_hist_resident_lds_kernel_u64_fixed_grid<B: Int>(
-    resident_bins: &Array<B>, // native bin width (u8/u16/u32)
+    resident_bins: &[B], // native bin width (u8/u16/u32)
     // The PARENT leaf's row view (length = parent row count). The smaller child is a
     // CONTIGUOUS sub-range of it: left child = `[0, split_point)`, right child =
     // `[split_point, p_count)` — resolved on device below.
-    parent_rows: &Array<u32>,
-    ord_g: &Array<f32>, // FULL resident grad/hess (gathered on device by row).
-    ord_h: &Array<f32>,
-    slot_off: &Array<u32>, // length num_features + 1 (sentinel = slot_len)
+    parent_rows: &[u32],
+    ord_g: &[f32], // FULL resident grad/hess (gathered on device by row).
+    ord_h: &[f32],
+    slot_off: &[u32], // length num_features + 1 (sentinel = slot_len)
     num_data: usize,
-    out: &mut Array<Atomic<u64>>,
+    out: &mut [Atomic<u64>],
     // Resident per-split child-range + role buffers (SPEC-DRGL-01/02). `ranges[6*slot+2]`
     // = left_count = split_point; `roles[3*slot]` = smaller_is_left (0/1). Read on device
     // so the split point never crosses back to the host.
-    ranges: &Array<i32>,
-    roles: &Array<i32>,
+    ranges: &[i32],
+    roles: &[i32],
     split_slot: u32,
     // SPEC-DRGL-05: which child to build — 0=Left 1=Right 2=Smaller 3=Larger. LEFT/RIGHT
     // (used by the deferred loop) ignore `roles`; Smaller/Larger consult it (T-04 default=2).
@@ -919,7 +919,7 @@ pub fn construct_leaf_hist_resident_lds_kernel_u64_fixed_grid<B: Int>(
         count = split_point;
     }
 
-    let sub = SharedMemory::<Atomic<u64>>::new(HIST_LDS_MAX);
+    let sub = Shared::<[Atomic<u64>]>::new_slice(HIST_LDS_MAX);
     // 1. zero this feature's active LDS cells (u64 additive-identity bits).
     let mut c = UNIT_POS as usize;
     while c < feat_len {
@@ -1049,7 +1049,7 @@ pub fn spill_cells(grid_dim_y: usize, num_total_bin: usize) -> Result<usize, Com
 //       leaf rows (CUDA `threadIdx.y`); row-partitioned over `CUBE_POS_Y` (CUDA
 //       `blockIdx.y`) so a large leaf is split across `P` cubes (CUDA `gridDim.y`).
 //   (3) per-CUBE LDS sub-histogram (CUDA `__shared__ shared_hist`,
-//       `SharedMemory::<Atomic<f32>>::new(HIST_LDS_MAX)`): zero it strided, sync_cube,
+//       `Shared::<[Atomic<f32>]>::new_slice(HIST_LDS_MAX)`): zero it strided, sync_cube,
 //       atomic-add each row's (grad,hess) into the LDS cell at `bin*2` (CUDA
 //       `atomicAdd_block`), sync_cube, then flush each active LDS cell to the global
 //       `out` slot with ONE atomic per cell (CUDA `atomicAdd_system`).
@@ -1159,8 +1159,8 @@ fn force_row_partition() -> Option<u32> {
 /// and numerically identical. All cubecl unsafe is confined here.
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-fn launch_build_at<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn launch_build_at<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     width: crate::ResidentBinWidth,
     fixed_point: bool,
     num_features: usize,
@@ -1180,17 +1180,17 @@ fn launch_build_at<R: cubecl::Runtime>(
     macro_rules! at_p_u64 {
         ($w:ty) => {
             unsafe {
-                construct_leaf_hist_resident_lds_kernel_u64::launch_unchecked::<$w, R>(
+                construct_leaf_hist_resident_lds_kernel_u64::launch_unchecked::<$w>(
                     client,
                     CubeCount::Static(num_features as u32, p, 1),
                     CubeDim::new_1d(cd),
-                    ArrayArg::from_raw_parts(inputs[0].clone(), num_features * num_data),
-                    ArrayArg::from_raw_parts(inputs[1].clone(), rows),
-                    ArrayArg::from_raw_parts(inputs[2].clone(), rows),
-                    ArrayArg::from_raw_parts(inputs[3].clone(), rows),
-                    ArrayArg::from_raw_parts(inputs[4].clone(), num_features + 1),
+                    BufferArg::from_raw_parts(inputs[0].clone(), num_features * num_data),
+                    BufferArg::from_raw_parts(inputs[1].clone(), rows),
+                    BufferArg::from_raw_parts(inputs[2].clone(), rows),
+                    BufferArg::from_raw_parts(inputs[3].clone(), rows),
+                    BufferArg::from_raw_parts(inputs[4].clone(), num_features + 1),
                     num_data,
-                    ArrayArg::from_raw_parts(inputs[5].clone(), slot_len),
+                    BufferArg::from_raw_parts(inputs[5].clone(), slot_len),
                     // the autotune tuner set is host-gather-shaped (pre-gathered `[R]`
                     // ord_g/ord_h at inputs[2]/[3]); the resident on-device gather bypasses the
                     // tuner (direct launch in `resident_raw_build_into`), so this is always false.
@@ -1202,17 +1202,17 @@ fn launch_build_at<R: cubecl::Runtime>(
     macro_rules! at_p_f32 {
         ($w:ty) => {
             unsafe {
-                construct_leaf_hist_resident_lds_kernel::launch_unchecked::<$w, R>(
+                construct_leaf_hist_resident_lds_kernel::launch_unchecked::<$w>(
                     client,
                     CubeCount::Static(num_features as u32, p, 1),
                     CubeDim::new_1d(cd),
-                    ArrayArg::from_raw_parts(inputs[0].clone(), num_features * num_data),
-                    ArrayArg::from_raw_parts(inputs[1].clone(), rows),
-                    ArrayArg::from_raw_parts(inputs[2].clone(), rows),
-                    ArrayArg::from_raw_parts(inputs[3].clone(), rows),
-                    ArrayArg::from_raw_parts(inputs[4].clone(), num_features + 1),
+                    BufferArg::from_raw_parts(inputs[0].clone(), num_features * num_data),
+                    BufferArg::from_raw_parts(inputs[1].clone(), rows),
+                    BufferArg::from_raw_parts(inputs[2].clone(), rows),
+                    BufferArg::from_raw_parts(inputs[3].clone(), rows),
+                    BufferArg::from_raw_parts(inputs[4].clone(), num_features + 1),
                     num_data,
-                    ArrayArg::from_raw_parts(inputs[5].clone(), slot_len),
+                    BufferArg::from_raw_parts(inputs[5].clone(), slot_len),
                 );
             }
         };
@@ -1240,14 +1240,14 @@ fn launch_build_at<R: cubecl::Runtime>(
 /// `u64` zeros for the fixed-point build (`Atomic<u64>` cells) or `f32` zeros for the
 /// f32 build — sized `slot_len`, matching the `out` the caller allocated.
 #[cfg(feature = "gpu")]
-struct FreshOutGenerator<R: cubecl::Runtime> {
-    client: cubecl::prelude::ComputeClient<R>,
+struct FreshOutGenerator<R: crate::compat::Runtime> {
+    client: crate::compat::ComputeClient<R>,
     slot_len: usize,
     fixed_point: bool,
 }
 
 #[cfg(feature = "gpu")]
-impl<R: cubecl::Runtime> InputGenerator<LaunchKey, Vec<cubecl::server::Handle>>
+impl<R: crate::compat::Runtime> InputGenerator<LaunchKey, Vec<cubecl::server::Handle>>
     for FreshOutGenerator<R>
 {
     // Spell the GAT return through `<Vec<Handle> as TuneInputs>::At<'a>` (E0195 guard):
@@ -1280,8 +1280,8 @@ impl<R: cubecl::Runtime> InputGenerator<LaunchKey, Vec<cubecl::server::Handle>>
 /// closures); the persistent winner lives in [`BUILD_TUNER`]'s key state, not here.
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-fn build_pset_tunable_set<R: cubecl::Runtime>(
-    client: cubecl::prelude::ComputeClient<R>,
+fn build_pset_tunable_set<R: crate::compat::Runtime>(
+    client: crate::compat::ComputeClient<R>,
     width: crate::ResidentBinWidth,
     fixed_point: bool,
     num_features: usize,
@@ -1361,8 +1361,8 @@ fn build_pset_tunable_set<R: cubecl::Runtime>(
 ///      bound). The NAIVE >256-bin path is NOT autotuned (single launch, unchanged).
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-fn resident_raw_build_into<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn resident_raw_build_into<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     resident_bins: cubecl::server::Handle,
     // Element width of `resident_bins` (dispatches the kernel `<B: Int>`).
     width: crate::ResidentBinWidth,
@@ -1428,17 +1428,17 @@ fn resident_raw_build_into<R: cubecl::Runtime>(
         macro_rules! launch_resident_gh {
             ($w:ty) => {
                 unsafe {
-                    construct_leaf_hist_resident_lds_kernel_u64::launch_unchecked::<$w, R>(
+                    construct_leaf_hist_resident_lds_kernel_u64::launch_unchecked::<$w>(
                         client,
                         CubeCount::Static(num_features as u32, p, 1),
                         CubeDim::new_1d(cd),
-                        ArrayArg::from_raw_parts(resident_bins.clone(), num_features * num_data),
-                        ArrayArg::from_raw_parts(h_rows.clone(), rows),
-                        ArrayArg::from_raw_parts(grad_h.clone(), gh_num_data),
-                        ArrayArg::from_raw_parts(hess_h.clone(), gh_num_data),
-                        ArrayArg::from_raw_parts(h_slot.clone(), num_features + 1),
+                        BufferArg::from_raw_parts(resident_bins.clone(), num_features * num_data),
+                        BufferArg::from_raw_parts(h_rows.clone(), rows),
+                        BufferArg::from_raw_parts(grad_h.clone(), gh_num_data),
+                        BufferArg::from_raw_parts(hess_h.clone(), gh_num_data),
+                        BufferArg::from_raw_parts(h_slot.clone(), num_features + 1),
                         num_data,
-                        ArrayArg::from_raw_parts(h_out.clone(), slot_len),
+                        BufferArg::from_raw_parts(h_out.clone(), slot_len),
                         // resident_gh = TRUE: gather grad/hess on device via leaf_rows[k].
                         true,
                     );
@@ -1501,7 +1501,7 @@ fn resident_raw_build_into<R: cubecl::Runtime>(
         // only bounds-check codegen is removed; scatter order / f32-atomic accumulation
         // is identical.
         // Dispatch the matching `<B: Int>` monomorphization on the
-        // resident buffer's native width. ArrayArg element COUNT is width-independent
+        // resident buffer's native width. BufferArg element COUNT is width-independent
         // (num_features*num_data); the launch generic pins the element TYPE. Only one
         // match arm executes ⇒ the by-value handle moves are exclusive (sound).
         // The LDS per-feature path dispatches EITHER the u64 FIXED-POINT build
@@ -1514,17 +1514,17 @@ fn resident_raw_build_into<R: cubecl::Runtime>(
         macro_rules! launch_lds_u64 {
             ($w:ty, $p:expr) => {
                 unsafe {
-                    construct_leaf_hist_resident_lds_kernel_u64::launch_unchecked::<$w, R>(
+                    construct_leaf_hist_resident_lds_kernel_u64::launch_unchecked::<$w>(
                         client,
                         CubeCount::Static(num_features as u32, $p, 1),
                         CubeDim::new_1d(cd),
-                        ArrayArg::from_raw_parts(resident_bins.clone(), num_features * num_data),
-                        ArrayArg::from_raw_parts(h_rows.clone(), rows),
-                        ArrayArg::from_raw_parts(h_g.clone(), rows),
-                        ArrayArg::from_raw_parts(h_h.clone(), rows),
-                        ArrayArg::from_raw_parts(h_slot.clone(), num_features + 1),
+                        BufferArg::from_raw_parts(resident_bins.clone(), num_features * num_data),
+                        BufferArg::from_raw_parts(h_rows.clone(), rows),
+                        BufferArg::from_raw_parts(h_g.clone(), rows),
+                        BufferArg::from_raw_parts(h_h.clone(), rows),
+                        BufferArg::from_raw_parts(h_slot.clone(), num_features + 1),
                         num_data,
-                        ArrayArg::from_raw_parts(h_out.clone(), slot_len),
+                        BufferArg::from_raw_parts(h_out.clone(), slot_len),
                         // host-gather path — pre-gathered `[rows]` ord_g/ord_h indexed
                         // by `k` (byte-identical to master; the comptime branch compiles out).
                         false,
@@ -1535,17 +1535,17 @@ fn resident_raw_build_into<R: cubecl::Runtime>(
         macro_rules! launch_lds_f32 {
             ($w:ty, $p:expr) => {
                 unsafe {
-                    construct_leaf_hist_resident_lds_kernel::launch_unchecked::<$w, R>(
+                    construct_leaf_hist_resident_lds_kernel::launch_unchecked::<$w>(
                         client,
                         CubeCount::Static(num_features as u32, $p, 1),
                         CubeDim::new_1d(cd),
-                        ArrayArg::from_raw_parts(resident_bins.clone(), num_features * num_data),
-                        ArrayArg::from_raw_parts(h_rows.clone(), rows),
-                        ArrayArg::from_raw_parts(h_g.clone(), rows),
-                        ArrayArg::from_raw_parts(h_h.clone(), rows),
-                        ArrayArg::from_raw_parts(h_slot.clone(), num_features + 1),
+                        BufferArg::from_raw_parts(resident_bins.clone(), num_features * num_data),
+                        BufferArg::from_raw_parts(h_rows.clone(), rows),
+                        BufferArg::from_raw_parts(h_g.clone(), rows),
+                        BufferArg::from_raw_parts(h_h.clone(), rows),
+                        BufferArg::from_raw_parts(h_slot.clone(), num_features + 1),
                         num_data,
-                        ArrayArg::from_raw_parts(h_out.clone(), slot_len),
+                        BufferArg::from_raw_parts(h_out.clone(), slot_len),
                     );
                 }
             };
@@ -1685,18 +1685,18 @@ fn resident_raw_build_into<R: cubecl::Runtime>(
         macro_rules! launch_naive {
             ($w:ty) => {
                 unsafe {
-                    construct_leaf_hist_resident_kernel::launch_unchecked::<$w, R>(
+                    construct_leaf_hist_resident_kernel::launch_unchecked::<$w>(
                         client,
                         CubeCount::Static(cube_count, 1, 1),
                         CubeDim::new_1d(cube_dim),
-                        ArrayArg::from_raw_parts(resident_bins, num_features * num_data),
-                        ArrayArg::from_raw_parts(h_rows, rows),
-                        ArrayArg::from_raw_parts(h_g, rows),
-                        ArrayArg::from_raw_parts(h_h, rows),
-                        ArrayArg::from_raw_parts(h_slot, num_features),
+                        BufferArg::from_raw_parts(resident_bins, num_features * num_data),
+                        BufferArg::from_raw_parts(h_rows, rows),
+                        BufferArg::from_raw_parts(h_g, rows),
+                        BufferArg::from_raw_parts(h_h, rows),
+                        BufferArg::from_raw_parts(h_slot, num_features),
                         num_data,
                         total,
-                        ArrayArg::from_raw_parts(h_out, slot_len),
+                        BufferArg::from_raw_parts(h_out, slot_len),
                     );
                 }
             };
@@ -1746,13 +1746,13 @@ fn resident_raw_build_into<R: cubecl::Runtime>(
 pub fn fix_compact_kernel(
     // u64 FIXED-POINT RAW histogram (u64 build-kernel output) — INPUT, read-only.
     // Each cell holds a two's-complement i64 (stored as u64 bits) = `round(value*2^30)`.
-    h_raw: &Array<u64>,
+    h_raw: &[u64],
     // f64 fixed+compacted histogram — OUTPUT (caller zeroes it before launch).
-    hist: &mut Array<f64>,
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    offset: &Array<i32>,
-    most_freq_bin: &Array<i32>,
+    hist: &mut [f64],
+    slot_off: &[u32],
+    num_bin: &[i32],
+    offset: &[i32],
+    most_freq_bin: &[i32],
     // LEAF-LEVEL scalars (retained as positional launch args). No longer
     // used to reconstruct the mfb cell — the dense build already holds the exact mfb mass,
     // so the old `seed − Σothers` reconstruction only injected f64 residue. Prefixed `_`.
@@ -1856,8 +1856,8 @@ pub fn fix_compact_kernel(
 /// # Errors
 /// As above (length / overflow validation).
 #[cfg(feature = "gpu")]
-pub fn fix_compact_f64_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn fix_compact_f64_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     raw: &[f32],
     feats: &[(usize, u32, i32, u32)],
     sum_gradient: f64,
@@ -1947,12 +1947,12 @@ pub fn fix_compact_f64_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(n as u32, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_raw, raw.len()),
-            ArrayArg::from_raw_parts(h_hist.clone(), raw.len()),
-            ArrayArg::from_raw_parts(h_slot, n),
-            ArrayArg::from_raw_parts(h_numbin, n),
-            ArrayArg::from_raw_parts(h_offset, n),
-            ArrayArg::from_raw_parts(h_mfb, n),
+            BufferArg::from_raw_parts(h_raw, raw.len()),
+            BufferArg::from_raw_parts(h_hist.clone(), raw.len()),
+            BufferArg::from_raw_parts(h_slot, n),
+            BufferArg::from_raw_parts(h_numbin, n),
+            BufferArg::from_raw_parts(h_offset, n),
+            BufferArg::from_raw_parts(h_mfb, n),
             sum_gradient,
             sum_hessian,
         );
@@ -2002,16 +2002,16 @@ pub fn fix_compact_f64_on<R: cubecl::Runtime>(
 #[cube(launch_unchecked)]
 pub fn fix_histogram_mfb(
     // De-quanted hist_t (`[g0,h0,g1,h1,…]` per feature region) — READ-ONLY input.
-    hist_in: &Array<f64>,
+    hist_in: &[f64],
     // Pre-seeded copy of `hist_in` (launcher uploads the same cells) — the repaired
     // most-freq cell is overwritten here. Splitting read (`hist_in`) from write
     // (`hist_out`) avoids the read-after-write aliasing of one `&mut Array` that the
     // cubecl-cpu MLIR backend rejects ("operand does not dominate this use"), so the
     // hard merge gate runs the SAME kernel on the cubecl-cpu f64 anchor, not only hip.
-    hist_out: &mut Array<f64>,
-    slot_off: &Array<u32>,
-    num_bin: &Array<i32>,
-    most_freq_bin: &Array<i32>,
+    hist_out: &mut [f64],
+    slot_off: &[u32],
+    num_bin: &[i32],
+    most_freq_bin: &[i32],
     // LEAF-LEVEL RAW (un-bumped) f64 totals, shared across the batch.
     sum_gradient: f64,
     sum_hessian: f64,
@@ -2076,8 +2076,8 @@ pub fn fix_histogram_mfb(
 /// # Errors
 /// As above (length / overflow validation).
 #[cfg(feature = "gpu")]
-pub fn fix_histogram_mfb_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn fix_histogram_mfb_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     hist: &[f64],
     feats: &[(usize, u32, u32)],
     sum_gradient: f64,
@@ -2139,11 +2139,11 @@ pub fn fix_histogram_mfb_on<R: cubecl::Runtime>(
             client,
             CubeCount::Static(n as u32, 1, 1),
             CubeDim::new_1d(1),
-            ArrayArg::from_raw_parts(h_in, hist.len()),
-            ArrayArg::from_raw_parts(h_out.clone(), hist.len()),
-            ArrayArg::from_raw_parts(h_slot, n),
-            ArrayArg::from_raw_parts(h_numbin, n),
-            ArrayArg::from_raw_parts(h_mfb, n),
+            BufferArg::from_raw_parts(h_in, hist.len()),
+            BufferArg::from_raw_parts(h_out.clone(), hist.len()),
+            BufferArg::from_raw_parts(h_slot, n),
+            BufferArg::from_raw_parts(h_numbin, n),
+            BufferArg::from_raw_parts(h_mfb, n),
             sum_gradient,
             sum_hessian,
         );
@@ -2208,8 +2208,8 @@ pub struct LeafConstructGate {
 /// Handle to [`build_fix_compact_resident_f64_on`] without naming `cubecl` types.
 /// All columns must share `num_data` (caller guarantees). `#[cfg(feature="rocm")]`.
 #[cfg(feature = "gpu")]
-pub fn upload_resident_columns<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn upload_resident_columns<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     feature_bins: &[&[u32]],
 ) -> cubecl::server::Handle {
     let num_features = feature_bins.len();
@@ -2247,8 +2247,8 @@ pub fn upload_resident_columns<R: cubecl::Runtime>(
 /// validation as [`fix_compact_f64_on`] / the resident build launcher.
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-pub fn build_fix_compact_resident_f64_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn build_fix_compact_resident_f64_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     resident_bins: cubecl::server::Handle,
     // native element width of `resident_bins`.
     width: crate::ResidentBinWidth,
@@ -2369,8 +2369,8 @@ impl BuildDescHandles {
 /// The SAME fix/compact validation errors the per-launch tail raises (zero
 /// `num_bin`, region overflow, region beyond `slot_len`).
 #[cfg(feature = "gpu")]
-pub fn upload_build_desc<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn upload_build_desc<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     slot_off: &[usize],
     slot_len: usize,
     fix_feats: &[(usize, u32, i32, u32)],
@@ -2440,8 +2440,8 @@ fn fix_desc_arrays(
 /// [`ComputeError::Runtime`] / [`ComputeError::LengthMismatch`] on a degenerate
 /// `fix_feats` layout (zero `num_bin`, region overflow / out of `slot_len`).
 #[cfg(feature = "gpu")]
-fn fix_compact_from_raw_f64_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn fix_compact_from_raw_f64_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     h_raw: cubecl::server::Handle,
     slot_len: usize,
     fix_feats: &[(usize, u32, i32, u32)],
@@ -2527,12 +2527,12 @@ fn fix_compact_from_raw_f64_on<R: cubecl::Runtime>(
                 client,
                 CubeCount::Static(n as u32, 1, 1),
                 CubeDim::new_1d(1),
-                ArrayArg::from_raw_parts(h_raw, slot_len),
-                ArrayArg::from_raw_parts(h_f64.clone(), slot_len),
-                ArrayArg::from_raw_parts(h_slot, n),
-                ArrayArg::from_raw_parts(h_numbin, n),
-                ArrayArg::from_raw_parts(h_offset, n),
-                ArrayArg::from_raw_parts(h_mfb, n),
+                BufferArg::from_raw_parts(h_raw, slot_len),
+                BufferArg::from_raw_parts(h_f64.clone(), slot_len),
+                BufferArg::from_raw_parts(h_slot, n),
+                BufferArg::from_raw_parts(h_numbin, n),
+                BufferArg::from_raw_parts(h_offset, n),
+                BufferArg::from_raw_parts(h_mfb, n),
                 sum_gradient,
                 sum_hessian,
             );
@@ -2554,8 +2554,8 @@ fn fix_compact_from_raw_f64_on<R: cubecl::Runtime>(
 /// Same as [`build_fix_compact_resident_f64_on`].
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-pub fn build_fix_compact_resident_readback_f64_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn build_fix_compact_resident_readback_f64_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     resident_bins: cubecl::server::Handle,
     // native element width of `resident_bins`.
     width: crate::ResidentBinWidth,
@@ -2614,8 +2614,8 @@ pub fn build_fix_compact_resident_readback_f64_on<R: cubecl::Runtime>(
 /// contract), or a degenerate `fix_feats` layout (via the shared fix/compact tail).
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-pub fn build_fix_compact_resident_rows_handle_f64_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn build_fix_compact_resident_rows_handle_f64_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     resident_bins: cubecl::server::Handle,
     width: crate::ResidentBinWidth,
     num_features: usize,
@@ -2681,17 +2681,17 @@ pub fn build_fix_compact_resident_rows_handle_f64_on<R: cubecl::Runtime>(
         macro_rules! launch_rows_handle {
             ($w:ty) => {
                 unsafe {
-                    construct_leaf_hist_resident_lds_kernel_u64::launch_unchecked::<$w, R>(
+                    construct_leaf_hist_resident_lds_kernel_u64::launch_unchecked::<$w>(
                         client,
                         CubeCount::Static(num_features as u32, p, 1),
                         CubeDim::new_1d(cd),
-                        ArrayArg::from_raw_parts(resident_bins.clone(), num_features * num_data),
-                        ArrayArg::from_raw_parts(rows_handle.clone(), rows_count),
-                        ArrayArg::from_raw_parts(grad_h.clone(), gh_num_data),
-                        ArrayArg::from_raw_parts(hess_h.clone(), gh_num_data),
-                        ArrayArg::from_raw_parts(h_slot.clone(), num_features + 1),
+                        BufferArg::from_raw_parts(resident_bins.clone(), num_features * num_data),
+                        BufferArg::from_raw_parts(rows_handle.clone(), rows_count),
+                        BufferArg::from_raw_parts(grad_h.clone(), gh_num_data),
+                        BufferArg::from_raw_parts(hess_h.clone(), gh_num_data),
+                        BufferArg::from_raw_parts(h_slot.clone(), num_features + 1),
                         num_data,
-                        ArrayArg::from_raw_parts(h_raw.clone(), slot_len),
+                        BufferArg::from_raw_parts(h_raw.clone(), slot_len),
                         // resident_gh = TRUE: gather grad/hess on device via rows[k].
                         true,
                     );
@@ -2717,8 +2717,8 @@ pub fn build_fix_compact_resident_rows_handle_f64_on<R: cubecl::Runtime>(
 /// launcher for the same split state — see the kernel doc.
 #[cfg(feature = "gpu")]
 #[allow(clippy::too_many_arguments)]
-pub fn build_fix_compact_resident_rows_handle_f64_fixed_grid_on<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn build_fix_compact_resident_rows_handle_f64_fixed_grid_on<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     resident_bins: cubecl::server::Handle,
     width: crate::ResidentBinWidth,
     num_features: usize,
@@ -2786,19 +2786,19 @@ pub fn build_fix_compact_resident_rows_handle_f64_fixed_grid_on<R: cubecl::Runti
         macro_rules! launch_fixed_grid {
             ($w:ty) => {
                 unsafe {
-                    construct_leaf_hist_resident_lds_kernel_u64_fixed_grid::launch_unchecked::<$w, R>(
+                    construct_leaf_hist_resident_lds_kernel_u64_fixed_grid::launch_unchecked::<$w>(
                         client,
                         CubeCount::Static(num_features as u32, p, 1),
                         CubeDim::new_1d(cd),
-                        ArrayArg::from_raw_parts(resident_bins.clone(), num_features * num_data),
-                        ArrayArg::from_raw_parts(parent_rows_handle.clone(), parent_row_count),
-                        ArrayArg::from_raw_parts(grad_h.clone(), gh_num_data),
-                        ArrayArg::from_raw_parts(hess_h.clone(), gh_num_data),
-                        ArrayArg::from_raw_parts(h_slot.clone(), num_features + 1),
+                        BufferArg::from_raw_parts(resident_bins.clone(), num_features * num_data),
+                        BufferArg::from_raw_parts(parent_rows_handle.clone(), parent_row_count),
+                        BufferArg::from_raw_parts(grad_h.clone(), gh_num_data),
+                        BufferArg::from_raw_parts(hess_h.clone(), gh_num_data),
+                        BufferArg::from_raw_parts(h_slot.clone(), num_features + 1),
                         num_data,
-                        ArrayArg::from_raw_parts(h_raw.clone(), slot_len),
-                        ArrayArg::from_raw_parts(ranges_handle.clone(), ranges_len),
-                        ArrayArg::from_raw_parts(roles_handle.clone(), roles_len),
+                        BufferArg::from_raw_parts(h_raw.clone(), slot_len),
+                        BufferArg::from_raw_parts(ranges_handle.clone(), ranges_len),
+                        BufferArg::from_raw_parts(roles_handle.clone(), roles_len),
                         split_slot as u32,
                         which,
                     );

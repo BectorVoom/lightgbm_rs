@@ -572,6 +572,12 @@ far harder than official's fused-kernel CUDA path).
 
 ## 12. P3 transport levers (2026-08-07, Kaggle P100, `lgb-rs-p3-transport`)
 
+> **cubecl 0.11 update:** only the `CUBECL_DEVICE_INLINE` lever (re-ported onto
+> cubecl-common 0.11.4 as a switchable `DeviceHandleSpec` transport) survives the
+> upgrade. The cubecl-cuda fork (`CUBECL_CUDA_INFO_ARENA`, `CUBECL_CUDA_LAUNCH_PROF`)
+> was dropped: cubecl-cuda 0.11 rewrote the launch path it hooked, and re-porting it
+> needs a CUDA device to re-validate. The measurements below are from cubecl 0.10.
+
 Attacks lever 1/2/4 of §11 at their COMMON root: the per-launch/per-sync
 transport tax in the cubecl 0.10 dispatch layer, via two vendored forks wired
 with `[patch.crates-io]` (commit 7f97ee5). Both are env-gated and default to

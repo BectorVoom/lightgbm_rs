@@ -64,23 +64,23 @@ const K_DEFAULT_LEFT_MASK: i32 = 2;
 #[cube(launch)]
 #[allow(clippy::too_many_arguments, unused_assignments)]
 pub(crate) fn add_prediction_to_score_kernel<B: Int>(
-    bins: &Array<B>,
-    used_indices: &Array<u32>,
-    feat_min: &Array<i32>,
-    feat_max: &Array<i32>,
-    feat_default: &Array<i32>,
-    feat_mfb: &Array<i32>,
-    feat_offset: &Array<i32>,
-    feat_column: &Array<i32>,
-    split_feature_inner: &Array<i32>,
-    threshold_in_bin: &Array<u32>,
-    decision_type: &Array<i32>,
-    left_child: &Array<i32>,
-    right_child: &Array<i32>,
-    leaf_value: &Array<f64>,
-    bitset_inner: &Array<u32>,
-    cat_boundaries_inner: &Array<i32>,
-    score: &mut Array<f64>,
+    bins: &[B],
+    used_indices: &[u32],
+    feat_min: &[i32],
+    feat_max: &[i32],
+    feat_default: &[i32],
+    feat_mfb: &[i32],
+    feat_offset: &[i32],
+    feat_column: &[i32],
+    split_feature_inner: &[i32],
+    threshold_in_bin: &[u32],
+    decision_type: &[i32],
+    left_child: &[i32],
+    right_child: &[i32],
+    leaf_value: &[f64],
+    bitset_inner: &[u32],
+    cat_boundaries_inner: &[i32],
+    score: &mut [f64],
     num_features: u32,
     num_rows: u32,
     #[comptime] use_indices: bool,
@@ -147,10 +147,10 @@ pub(crate) fn add_prediction_to_score_kernel<B: Int>(
 /// `USE_BAGGING` (== `use_indices`) walks a used-index subset; else identity.
 #[cube(launch)]
 pub(crate) fn add_prediction_bagging_kernel(
-    used_indices: &Array<u32>,
-    data_index_to_leaf: &Array<i32>,
-    leaf_value: &Array<f64>,
-    score: &mut Array<f64>,
+    used_indices: &[u32],
+    data_index_to_leaf: &[i32],
+    leaf_value: &[f64],
+    score: &mut [f64],
     num_rows: u32,
     #[comptime] use_indices: bool,
 ) {
@@ -181,10 +181,10 @@ pub(crate) fn add_prediction_bagging_kernel(
 /// (device-derived) launch count.
 #[cube(launch)]
 pub(crate) fn derive_leaf_map_kernel(
-    indices: &Array<u32>,
-    leaf_begin: &Array<u32>,
-    leaf_count: &Array<u32>,
-    data_index_to_leaf: &mut Array<i32>,
+    indices: &[u32],
+    leaf_begin: &[u32],
+    leaf_count: &[u32],
+    data_index_to_leaf: &mut [i32],
     num_leaves: u32,
     num_data: u32,
 ) {
@@ -215,9 +215,9 @@ pub(crate) fn derive_leaf_map_kernel(
 /// buffer across a whole train (§11 `cuda_score_`).
 #[cube(launch)]
 pub(crate) fn scatter_leaf_values_resident_kernel(
-    data_index_to_leaf: &Array<i32>,
-    leaf_value: &Array<f64>,
-    score: &mut Array<f64>,
+    data_index_to_leaf: &[i32],
+    leaf_value: &[f64],
+    score: &mut [f64],
     num_data: u32,
 ) {
     let i = ABSOLUTE_POS;
@@ -277,8 +277,8 @@ const WALK_BLOCK: u32 = 256;
 /// [`ComputeError::Runtime`] on an unsupported `bit_type` or a `num_data` too small
 /// for the walked data indices.
 #[allow(clippy::too_many_arguments)]
-pub fn add_prediction_to_score_on_device<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn add_prediction_to_score_on_device<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     tree: &PredictTree<'_>,
     rows: &[u32],
     num_rows: usize,
@@ -356,27 +356,27 @@ pub fn add_prediction_to_score_on_device<R: cubecl::Runtime>(
             // cat_boundaries_inner, and cat_boundaries_inner monotone with its last word
             // bound ≤ bitset_inner.len() (the `n` passed to find_in_bitset).
             unsafe {
-                add_prediction_to_score_kernel::launch::<$w, R>(
+                add_prediction_to_score_kernel::launch::<$w>(
                     client,
                     CubeCount::Static(cube_count, 1, 1),
                     CubeDim::new_1d(WALK_BLOCK),
-                    ArrayArg::from_raw_parts(h_bins, n_bins),
-                    ArrayArg::from_raw_parts(h_idx.clone(), n_idx),
-                    ArrayArg::from_raw_parts(h_feat_min.clone(), nf),
-                    ArrayArg::from_raw_parts(h_feat_max.clone(), nf),
-                    ArrayArg::from_raw_parts(h_feat_default.clone(), nf),
-                    ArrayArg::from_raw_parts(h_feat_mfb.clone(), nf),
-                    ArrayArg::from_raw_parts(h_feat_offset.clone(), nf),
-                    ArrayArg::from_raw_parts(h_feat_column.clone(), nf),
-                    ArrayArg::from_raw_parts(h_sfi.clone(), nn),
-                    ArrayArg::from_raw_parts(h_thr.clone(), nn),
-                    ArrayArg::from_raw_parts(h_dt.clone(), nn),
-                    ArrayArg::from_raw_parts(h_lc.clone(), nn),
-                    ArrayArg::from_raw_parts(h_rc.clone(), nn),
-                    ArrayArg::from_raw_parts(h_leaf.clone(), nl),
-                    ArrayArg::from_raw_parts(h_bitset.clone(), n_bitset),
-                    ArrayArg::from_raw_parts(h_catb.clone(), n_catb),
-                    ArrayArg::from_raw_parts(h_score.clone(), num_data),
+                    BufferArg::from_raw_parts(h_bins, n_bins),
+                    BufferArg::from_raw_parts(h_idx.clone(), n_idx),
+                    BufferArg::from_raw_parts(h_feat_min.clone(), nf),
+                    BufferArg::from_raw_parts(h_feat_max.clone(), nf),
+                    BufferArg::from_raw_parts(h_feat_default.clone(), nf),
+                    BufferArg::from_raw_parts(h_feat_mfb.clone(), nf),
+                    BufferArg::from_raw_parts(h_feat_offset.clone(), nf),
+                    BufferArg::from_raw_parts(h_feat_column.clone(), nf),
+                    BufferArg::from_raw_parts(h_sfi.clone(), nn),
+                    BufferArg::from_raw_parts(h_thr.clone(), nn),
+                    BufferArg::from_raw_parts(h_dt.clone(), nn),
+                    BufferArg::from_raw_parts(h_lc.clone(), nn),
+                    BufferArg::from_raw_parts(h_rc.clone(), nn),
+                    BufferArg::from_raw_parts(h_leaf.clone(), nl),
+                    BufferArg::from_raw_parts(h_bitset.clone(), n_bitset),
+                    BufferArg::from_raw_parts(h_catb.clone(), n_catb),
+                    BufferArg::from_raw_parts(h_score.clone(), num_data),
                     num_features as u32,
                     num_rows as u32,
                     use_indices,
@@ -412,8 +412,8 @@ pub fn add_prediction_to_score_on_device<R: cubecl::Runtime>(
 /// # Errors
 /// [`ComputeError::LengthMismatch`] if `data_index_to_leaf.len() != num_data`;
 /// [`ComputeError::Runtime`] on a leaf/data index out of range.
-pub fn add_prediction_bagging_on_device<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn add_prediction_bagging_on_device<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     data_index_to_leaf: &[i32],
     leaf_value: &[f64],
     num_data: usize,
@@ -488,14 +488,14 @@ pub fn add_prediction_bagging_on_device<R: cubecl::Runtime>(
     // `leaf_value.len()`; all outlive the launch; the kernel guards `i < num_rows`,
     // every leaf index checked < num_leaves and every used index < num_data.
     unsafe {
-        add_prediction_bagging_kernel::launch::<R>(
+        add_prediction_bagging_kernel::launch(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(WALK_BLOCK),
-            ArrayArg::from_raw_parts(h_idx, idx_owned.len()),
-            ArrayArg::from_raw_parts(h_map, num_data),
-            ArrayArg::from_raw_parts(h_leaf, leaf_value.len()),
-            ArrayArg::from_raw_parts(h_score.clone(), num_data),
+            BufferArg::from_raw_parts(h_idx, idx_owned.len()),
+            BufferArg::from_raw_parts(h_map, num_data),
+            BufferArg::from_raw_parts(h_leaf, leaf_value.len()),
+            BufferArg::from_raw_parts(h_score.clone(), num_data),
             num_rows as u32,
             use_indices,
         );
@@ -514,8 +514,8 @@ const LEAFMAP_BLOCK: u32 = 256;
 /// `[begin, begin + count)` must be non-negative and stay within `indices` — the
 /// per-leaf bounds check that the retired host inversion loop used to fold into its
 /// per-row write.
-fn upload_leaf_map_inputs<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+fn upload_leaf_map_inputs<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     indices: &[u32],
     leaf_begin: &[i32],
     leaf_count: &[i32],
@@ -598,8 +598,8 @@ fn upload_leaf_map_inputs<R: cubecl::Runtime>(
 /// [`ComputeError::LengthMismatch`] on a `leaf_begin`/`leaf_count` length mismatch or a
 /// leaf sub-range overrunning `indices`; [`ComputeError::Runtime`] on a negative
 /// `leaf_begin`/`leaf_count`.
-pub fn derive_leaf_map_device<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn derive_leaf_map_device<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     indices: &[u32],
     leaf_begin: &[i32],
     leaf_count: &[i32],
@@ -617,8 +617,8 @@ pub fn derive_leaf_map_device<R: cubecl::Runtime>(
 ///
 /// # Errors
 /// As [`derive_leaf_map_device`].
-pub fn derive_leaf_map_device_handle<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn derive_leaf_map_device_handle<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     indices: &[u32],
     leaf_begin: &[i32],
     leaf_count: &[i32],
@@ -640,14 +640,14 @@ pub fn derive_leaf_map_device_handle<R: cubecl::Runtime>(
     // which bounds no individual value); the kernel's `row < num_data` guard is defense-in-depth.
     // The leaf sub-ranges are non-overlapping, so no two lanes write the same slot.
     unsafe {
-        derive_leaf_map_kernel::launch::<R>(
+        derive_leaf_map_kernel::launch(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(LEAFMAP_BLOCK),
-            ArrayArg::from_raw_parts(h_indices, num_positions as usize),
-            ArrayArg::from_raw_parts(h_begin, num_leaves as usize),
-            ArrayArg::from_raw_parts(h_count, num_leaves as usize),
-            ArrayArg::from_raw_parts(h_map.clone(), num_data),
+            BufferArg::from_raw_parts(h_indices, num_positions as usize),
+            BufferArg::from_raw_parts(h_begin, num_leaves as usize),
+            BufferArg::from_raw_parts(h_count, num_leaves as usize),
+            BufferArg::from_raw_parts(h_map.clone(), num_data),
             num_leaves,
             num_data as u32,
         );
@@ -667,8 +667,8 @@ pub fn derive_leaf_map_device_handle<R: cubecl::Runtime>(
 /// [`ComputeError::Runtime`] never returned currently (validation is the caller's
 /// `num_data`/`leaf_values` contract); the signature keeps the `Result` for symmetry
 /// with the other device drivers.
-pub fn add_leaf_values_to_resident_score<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn add_leaf_values_to_resident_score<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     leaf_map: &Handle,
     score: &Handle,
     leaf_values: &[f64],
@@ -684,13 +684,13 @@ pub fn add_leaf_values_to_resident_score<R: cubecl::Runtime>(
     // `leaf_value[leaf]` only for `leaf >= 0` (the resident-score caller guarantees
     // `max leaf id < leaf_values.len()` — one leaf value per grown leaf).
     unsafe {
-        scatter_leaf_values_resident_kernel::launch::<R>(
+        scatter_leaf_values_resident_kernel::launch(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(LEAFMAP_BLOCK),
-            ArrayArg::from_raw_parts(leaf_map.clone(), num_data),
-            ArrayArg::from_raw_parts(h_leaf, leaf_values.len()),
-            ArrayArg::from_raw_parts(score.clone(), num_data),
+            BufferArg::from_raw_parts(leaf_map.clone(), num_data),
+            BufferArg::from_raw_parts(h_leaf, leaf_values.len()),
+            BufferArg::from_raw_parts(score.clone(), num_data),
             num_data as u32,
         );
     }
@@ -713,11 +713,11 @@ pub fn add_leaf_values_to_resident_score<R: cubecl::Runtime>(
 /// two-kernel chain's result cell-for-cell.
 #[cube(launch)]
 pub(crate) fn scatter_leaf_values_by_ranges_kernel(
-    indices: &Array<u32>,
-    leaf_begin: &Array<u32>,
-    leaf_count: &Array<u32>,
-    leaf_value: &Array<f64>,
-    score: &mut Array<f64>,
+    indices: &[u32],
+    leaf_begin: &[u32],
+    leaf_count: &[u32],
+    leaf_value: &[f64],
+    score: &mut [f64],
     num_leaves: u32,
     num_positions: u32,
     num_data: u32,
@@ -758,8 +758,8 @@ pub(crate) fn scatter_leaf_values_by_ranges_kernel(
 /// [`ComputeError::Runtime`] on a negative `leaf_begin`/`leaf_count`;
 /// [`ComputeError::LengthMismatch`] if `leaf_begin`/`leaf_count` disagree, a leaf
 /// range overruns `indices`, or there are more leaves than `leaf_values`.
-pub fn add_leaf_values_by_ranges_to_resident_score<R: cubecl::Runtime>(
-    client: &cubecl::prelude::ComputeClient<R>,
+pub fn add_leaf_values_by_ranges_to_resident_score<R: crate::compat::Runtime>(
+    client: &crate::compat::ComputeClient<R>,
     indices: &[u32],
     leaf_begin: &[i32],
     leaf_count: &[i32],
@@ -818,15 +818,15 @@ pub fn add_leaf_values_by_ranges_to_resident_score<R: cubecl::Runtime>(
     // kernel bounds-guards `k < num_positions`, matches `leaf < num_leaves` only, and
     // guards the scattered `row < num_data` — every access is in bounds.
     unsafe {
-        scatter_leaf_values_by_ranges_kernel::launch::<R>(
+        scatter_leaf_values_by_ranges_kernel::launch(
             client,
             CubeCount::Static(cube_count, 1, 1),
             CubeDim::new_1d(LEAFMAP_BLOCK),
-            ArrayArg::from_raw_parts(h_indices, num_positions),
-            ArrayArg::from_raw_parts(h_begin, num_leaves),
-            ArrayArg::from_raw_parts(h_count, num_leaves),
-            ArrayArg::from_raw_parts(h_leaf, leaf_values.len()),
-            ArrayArg::from_raw_parts(score.clone(), num_data),
+            BufferArg::from_raw_parts(h_indices, num_positions),
+            BufferArg::from_raw_parts(h_begin, num_leaves),
+            BufferArg::from_raw_parts(h_count, num_leaves),
+            BufferArg::from_raw_parts(h_leaf, leaf_values.len()),
+            BufferArg::from_raw_parts(score.clone(), num_data),
             num_leaves as u32,
             num_positions as u32,
             num_data as u32,
